@@ -1,0 +1,38 @@
+name: Build Razezd APK
+on:
+  push:
+    branches: [carjam]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Проверка всех 60000 уровней
+        run: node carjam/test/levels.test.js
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Сборка APK
+        working-directory: carjam
+        run: gradle assembleRelease --no-daemon
+      - name: Переименовать
+        run: cp carjam/app/build/outputs/apk/release/app-release.apk razezd.apk
+      - name: Опубликовать
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: razezd-${{ github.run_number }}
+          name: Разъезд, сборка ${{ github.run_number }}
+          body: Игра «Разъезд» — 60 000 уровней, без рекламы и покупок. Скачайте razezd.apk и установите.
+          files: razezd.apk
