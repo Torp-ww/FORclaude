@@ -17,7 +17,7 @@
   }
 
   function config(n) {
-    var sizes = [[4, 5], [5, 6], [5, 7], [6, 8], [6, 9], [7, 9], [7, 10], [8, 11]];
+    var sizes = [[5, 6], [5, 7], [6, 8], [6, 9], [7, 9], [7, 10], [8, 11], [9, 12]];
     var steps = [1, 3, 8, 20, 50, 120, 300, 700];
     var i = 0;
     while (i + 1 < steps.length && n >= steps[i + 1]) i++;
@@ -25,10 +25,11 @@
     if (!hard && n > 700) i = Math.max(0, i - (n % 3));
     return {
       cols: sizes[i][0], rows: sizes[i][1], hard: hard,
-      fill: hard ? 0.85 : Math.min(0.75, 0.45 + n / 1500),
+      fill: hard ? 0.88 : Math.min(0.82, 0.5 + n / 1500),
+      gap3: n < 5 ? 0.15 : 0.55,
       cones: n < 25 ? 0 : (n % 4 === 1 ? 2 : n % 7 === 3 ? 4 : 0),
       turns: n < 5 ? 0 : n < 15 ? 1 : n < 60 ? 2 : 3,
-      turnP: n < 15 ? 0.3 : 0.38,
+      turnP: n < 15 ? 0.5 : 0.6,
       amb: n >= 8 && n % 7 === 1 ? (n >= 200 && n % 3 === 0 ? 2 : 1) : 0,
       mixer: n >= 14 && n % 8 === 6 ? (n >= 400 && n % 5 === 1 ? 2 : 1) : 0,
       lights: n >= 10 && n % 4 === 2 ? (n >= 250 && n % 3 === 0 ? 2 : 1) : 0,
@@ -52,18 +53,31 @@
     var owners = [], blocked = [];
     for (i = 0; i < N; i++) owners.push([]);
 
-    for (i = 0; i < cf.cones; i++) {
-      var cx = 1 + Math.floor(rand() * (cols - 2)), cy = 1 + Math.floor(rand() * (rows - 2));
-      if (!coneAt[cy * cols + cx]) { coneAt[cy * cols + cx] = 1; cones.push({ x: cx, y: cy }); }
+    // улицы: горизонтальные и вертикальные линии через всю карту, между ними кварталы
+    function lines(size) {
+      var out = [], p = Math.floor(rand() * 2);
+      while (p < size) { out.push(p); p += 2 + (rand() < cf.gap3 ? 1 : 0); }
+      return out;
+    }
+    var hs = lines(rows), vs = lines(cols), road = new Uint8Array(N), roadCells = [], hSet = {}, vSet = {};
+    hs.forEach(function (r) { hSet[r] = 1; });
+    vs.forEach(function (c) { vSet[c] = 1; });
+    for (var yy = 0; yy < rows; yy++) for (var xx = 0; xx < cols; xx++)
+      if (hSet[yy] || vSet[xx]) { road[yy * cols + xx] = 1; roadCells.push([xx, yy]); }
+    function isRoad(x, y) { return x >= 0 && y >= 0 && x < cols && y < rows && road[y * cols + x] === 1; }
+
+    for (i = 0; i < cf.cones * 3 && cones.length < cf.cones; i++) {
+      var rc = roadCells[Math.floor(rand() * roadCells.length)], ck = rc[1] * cols + rc[0];
+      if (!coneAt[ck] && rc[0] > 0 && rc[1] > 0 && rc[0] < cols - 1 && rc[1] < rows - 1) { coneAt[ck] = 1; cones.push({ x: rc[0], y: rc[1] }); }
     }
 
     function sample(type) {
       var len = type === 'mixer' ? 3 : type === 'amb' ? 2 : (rand() < 0.3 ? 3 : 2);
-      var dir = Math.floor(rand() * 4), hx = Math.floor(rand() * cols), hy = Math.floor(rand() * rows);
+      var dir = Math.floor(rand() * 4), hc = roadCells[Math.floor(rand() * roadCells.length)], hx = hc[0], hy = hc[1];
       var seen = {}, bc = [], k, j;
       for (j = 0; j < len; j++) {
         var x = hx - DX[dir] * j, y = hy - DY[dir] * j;
-        if (x < 0 || y < 0 || x >= cols || y >= rows) return null;
+        if (!isRoad(x, y)) return null;
         k = y * cols + x;
         if (body[k] || coneAt[k]) return null;
         seen[k] = 1; bc.push(k);
@@ -72,22 +86,27 @@
       for (;;) {
         var nx = x2 + DX[d], ny = y2 + DY[d];
         if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) break;
+        if (!isRoad(nx, ny)) return null;
         k = ny * cols + nx;
         if (seen[k] || body[k]) return null;
         if (coneAt[k]) { if (type !== 'mixer') return null; coneHits++; }
         seen[k] = 1; path.push([nx, ny]); pd.push(d);
         x2 = nx; y2 = ny;
-        if (turns < cf.turns && rand() < cf.turnP) { d = (d + (rand() < 0.5 ? 1 : 3)) % 4; turns++; }
+        if (turns < cf.turns && rand() < cf.turnP) {
+          var opts = [(d + 1) % 4, (d + 3) % 4].filter(function (d2) { return isRoad(x2 + DX[d2], y2 + DY[d2]); });
+          if (opts.length) { d = opts[Math.floor(rand() * opts.length)]; turns++; }
+        }
       }
       return { hx: hx, hy: hy, dir: dir, len: len, bc: bc, path: path, pd: pd, exit: d, turns: turns, coneHits: coneHits, type: type };
     }
 
-    var specials = [];
-    for (i = 0; i < cf.amb; i++) specials.push({ type: 'amb', at: 2 + Math.floor(rand() * 6) });
-    for (i = 0; i < cf.mixer; i++) specials.push({ type: 'mixer', at: 2 + Math.floor(rand() * 6) });
+    var target = Math.floor((roadCells.length - cones.length) * cf.fill);
+    var specials = [], span = Math.max(1, Math.floor(target / 4)); // особые машины ставим в первой половине, чтобы они точно появились
+    for (i = 0; i < cf.amb; i++) specials.push({ type: 'amb', at: Math.floor(rand() * Math.min(3, span)) });
+    for (i = 0; i < cf.mixer; i++) specials.push({ type: 'mixer', at: Math.floor(rand() * Math.min(3, span)) });
 
-    var cars = [], target = Math.floor((cols * rows - cones.length) * cf.fill), used = 0, fails = 0;
-    while (used < target && fails < 120) {
+    var cars = [], used = 0, fails = 0;
+    while ((used < target || specials.length) && fails < 300) {
       var type = 'car', sp = -1;
       for (i = 0; i < specials.length; i++) if (cars.length >= specials[i].at) { type = specials[i].type; sp = i; break; }
       var best = null, bestScore = -1e9;
@@ -118,12 +137,15 @@
     cars.forEach(function (c) {
       c.path.forEach(function (p, idx) {
         var k = p[1] * cols + p[0];
-        if (!body[k] && !coneAt[k] && !taken[k]) { taken[k] = 1; cand2.push({ x: p[0], y: p[1], d: c.pd[idx] }); }
+        if (!body[k] && !coneAt[k] && !taken[k]) { taken[k] = 1; cand2.push({ x: p[0], y: p[1], d: c.pd[idx], inter: !!(hSet[p[1]] && vSet[p[0]]) }); }
       });
     });
     function pick(kind) {
-      if (!cand2.length) return;
-      var c = cand2.splice(Math.floor(rand() * cand2.length), 1)[0];
+      var pool = cand2.filter(function (c) { return kind === 'light' ? c.inter : !c.inter; });
+      if (!pool.length) pool = cand2;
+      if (!pool.length) return;
+      var c = pool[Math.floor(rand() * pool.length)];
+      cand2.splice(cand2.indexOf(c), 1);
       timed.push(kind === 'light'
         ? { kind: 'light', x: c.x, y: c.y, period: 6, red: 2.6, ph: rand() * 6 }
         : { kind: 'ped', x: c.x, y: c.y, period: 4.8, walk: 2.4, ph: rand() * 4.8, axis: c.d % 2 === 0 ? 'h' : 'v' });
@@ -131,7 +153,7 @@
     for (i = 0; i < cf.lights; i++) pick('light');
     for (i = 0; i < cf.peds; i++) pick('ped');
 
-    return { n: n, cols: cols, rows: rows, hard: cf.hard, cones: cones, cars: cars, timed: timed };
+    return { n: n, cols: cols, rows: rows, hard: cf.hard, cones: cones, cars: cars, timed: timed, hs: hs, vs: vs };
   }
 
   function isBlocked(t, now) { // занят ли переход/красный ли свет в момент now (мс)

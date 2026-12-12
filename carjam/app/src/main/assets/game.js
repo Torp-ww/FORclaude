@@ -50,16 +50,7 @@
 
   // дорожная сеть и украшения считаются один раз на уровень
   function prepare(lv) {
-    var cols = lv.cols, road = {}, seg = {}, exits = [];
     lv.cars.forEach(function (c) {
-      var prev = [c.hx, c.hy];
-      cells(c).forEach(function (p) { road[p[0] + ',' + p[1]] = 1; });
-      c.path.forEach(function (p) {
-        road[p[0] + ',' + p[1]] = 1;
-        seg[Math.min(prev[0] + prev[1] * 99, p[0] + p[1] * 99) + '_' + Math.max(prev[0] + prev[1] * 99, p[0] + p[1] * 99)] = [prev, p];
-        prev = p;
-      });
-      exits.push([prev, c.exit]);
       // трек: от точки за машиной через центры клеток маршрута и дальше за край карты
       var d = c.dir, bc = [c.hx + 0.5 - L.DX[d] * (c.len - 1) / 2, c.hy + 0.5 - L.DY[d] * (c.len - 1) / 2];
       var pts = [[bc[0] - L.DX[d] * 1.5, bc[1] - L.DY[d] * 1.5], bc, [c.hx + 0.5, c.hy + 0.5]];
@@ -69,13 +60,22 @@
       c.track = smooth(pts);
       c.center = bc;
     });
-    lv.road = road; lv.segs = Object.keys(seg).map(function (k) { return seg[k]; }); lv.exits = exits;
+    // кварталы: прямоугольники клеток между улицами
+    var hs = {}, vs = {}, cuts = function (arr, size) {
+      var out = [], start = 0;
+      for (var i = 0; i <= size; i++) if (i === size || arr.indexOf(i) >= 0) { if (i > start) out.push([start, i - start]); start = i + 1; }
+      return out;
+    };
+    lv.hs.forEach(function (r) { hs[r] = 1; }); lv.vs.forEach(function (c) { vs[c] = 1; });
+    lv.blocks = [];
+    cuts(lv.vs, lv.cols).forEach(function (cx) { cuts(lv.hs, lv.rows).forEach(function (cy) { lv.blocks.push({ x: cx[0], y: cy[0], w: cx[1], h: cy[1] }); }); });
     lv.deco = [];
-    for (var y = 0; y < lv.rows; y++) for (var x = 0; x < cols; x++) {
-      if (road[x + ',' + y]) continue;
-      var r = hash(x, y, lv.n);
-      lv.deco.push({ x: x, y: y, t: r < 0.34 ? 'tree' : r < 0.52 ? 'house' : r < 0.68 ? 'bush' : r < 0.74 ? 'pond' : '', v: hash(y, x, lv.n + 5) });
-    }
+    lv.blocks.forEach(function (bk) {
+      for (var y = bk.y; y < bk.y + bk.h; y++) for (var x = bk.x; x < bk.x + bk.w; x++) {
+        var r = hash(x, y, lv.n);
+        lv.deco.push({ x: x, y: y, t: r < 0.36 ? 'tree' : r < 0.62 ? 'house' : r < 0.78 ? 'bush' : r < 0.84 ? 'pond' : '', v: hash(y, x, lv.n + 5) });
+      }
+    });
   }
   function cells(c) { return L.cells(c); }
 
@@ -345,32 +345,42 @@
     ctx.save();
     ctx.beginPath(); ctx.roundRect(-M, -M, W + M * 2, H + M * 2, 0.5); ctx.clip();
     ctx.fillStyle = '#5c9e52'; ctx.fillRect(-M, -M, W + M * 2, H + M * 2);
+    // улицы идут сквозь всю карту и дальше, за край
+    ctx.fillStyle = '#4a4f5d';
+    level.hs.forEach(function (r) { ctx.fillRect(-M, r, W + M * 2, 1); });
+    level.vs.forEach(function (c) { ctx.fillRect(c, -M, 1, H + M * 2); });
+    // бордюры вдоль кварталов
+    level.blocks.forEach(function (bk) {
+      rr(ctx, bk.x + 0.03, bk.y + 0.03, bk.w - 0.06, bk.h - 0.06, 0.26, '#c9cdd8');
+      rr(ctx, bk.x + 0.13, bk.y + 0.13, bk.w - 0.26, bk.h - 0.26, 0.2, '#6bb15d');
+    });
     level.deco.forEach(function (d) {
-      if ((d.x + d.y) % 2) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(d.x, d.y, 1, 1); }
       if (d.t === 'tree') drawTree(d.x, d.y, d.v);
       else if (d.t === 'house') drawHouse(d.x, d.y, d.v);
       else if (d.t === 'bush') { dot(ctx, d.x + 0.5, d.y + 0.55, 0.2, '#3e9a4a'); dot(ctx, d.x + 0.38, d.y + 0.5, 0.13, '#4cb058'); }
-      else if (d.t === 'pond') rr(ctx, d.x + 0.14, d.y + 0.22, 0.72, 0.56, 0.28, '#4aa3d6');
+      else if (d.t === 'pond') rr(ctx, d.x + 0.2, d.y + 0.26, 0.6, 0.48, 0.24, '#4aa3d6');
     });
-    // дороги
-    ctx.fillStyle = '#4a4f5d';
-    Object.keys(level.road).forEach(function (k) { var p = k.split(','); ctx.fillRect(+p[0] - 0.01, +p[1] - 0.01, 1.02, 1.02); });
-    level.exits.forEach(function (e) {
-      var p = e[0], d = e[1];
-      ctx.fillRect(p[0] + (d === 1 ? 1 : d === 3 ? -M - 0.1 : 0), p[1] + (d === 2 ? 1 : d === 0 ? -M - 0.1 : 0),
-        d % 2 ? M + 0.1 : 1, d % 2 ? 1 : M + 0.1);
-    });
-    ctx.fillStyle = 'rgba(255,255,255,.07)';
-    Object.keys(level.road).forEach(function (k) { var p = k.split(','); ctx.fillRect(+p[0] + 0.08, +p[1] + 0.08, 0.84, 0.84); });
-    // разметка
-    ctx.setLineDash([0.28, 0.24]); ctx.strokeStyle = 'rgba(244,233,166,.55)'; ctx.lineWidth = 0.05;
+    // сплошные линии у бордюров и пунктир по центру полосы; на перекрёстках разметки нет
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.025; ctx.beginPath();
+    level.blocks.forEach(function (bk) { ctx.rect(bk.x - 0.01, bk.y - 0.01, bk.w + 0.02, bk.h + 0.02); });
+    ctx.stroke();
+    ctx.setLineDash([0.3, 0.22]); ctx.strokeStyle = '#f1e394'; ctx.lineWidth = 0.055;
     ctx.beginPath();
-    level.segs.forEach(function (s) { ctx.moveTo(s[0][0] + 0.5, s[0][1] + 0.5); ctx.lineTo(s[1][0] + 0.5, s[1][1] + 0.5); });
-    level.exits.forEach(function (e) {
-      var p = e[0], d = e[1];
-      ctx.moveTo(p[0] + 0.5, p[1] + 0.5); ctx.lineTo(p[0] + 0.5 + L.DX[d] * (M + 1), p[1] + 0.5 + L.DY[d] * (M + 1));
+    level.hs.forEach(function (r) {
+      var from = -M;
+      level.vs.concat([W + M]).forEach(function (c) { ctx.moveTo(from, r + 0.5); ctx.lineTo(Math.min(c, W + M), r + 0.5); from = c + 1; });
+    });
+    level.vs.forEach(function (c) {
+      var from = -M;
+      level.hs.concat([H + M]).forEach(function (r) { ctx.moveTo(c + 0.5, from); ctx.lineTo(c + 0.5, Math.min(r, H + M)); from = r + 1; });
     });
     ctx.stroke(); ctx.setLineDash([]);
+    // перекрёстки: стоп-линии на въездах
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    level.hs.forEach(function (r) { level.vs.forEach(function (c) {
+      ctx.fillRect(c + 0.08, r - 0.07, 0.84, 0.05); ctx.fillRect(c + 0.08, r + 1.02, 0.84, 0.05);
+      ctx.fillRect(c - 0.07, r + 0.08, 0.05, 0.84); ctx.fillRect(c + 1.02, r + 0.08, 0.05, 0.84);
+    }); });
     // пешеходные переходы: зебра
     level.timed.forEach(function (t) {
       if (t.kind !== 'ped') return;
