@@ -16,19 +16,19 @@
     };
   }
 
-  function config(n) {
-    var sizes = [[5, 6], [5, 7], [6, 8], [6, 9], [7, 9], [7, 10], [8, 11], [9, 12]];
-    var steps = [1, 3, 8, 20, 50, 120, 300, 700];
+  function config(n, hardM) {
+    var sizes = [[6, 8], [6, 9], [7, 10], [7, 11], [8, 12], [8, 13], [9, 14], [10, 15], [10, 16]];
+    var steps = [1, 3, 8, 20, 50, 120, 300, 700, 1500];
     var i = 0;
     while (i + 1 < steps.length && n >= steps[i + 1]) i++;
-    var hard = n % 10 === 0;
+    var hard = n % 10 === 0 || !!hardM;
     if (!hard && n > 700) i = Math.max(0, i - (n % 3));
     return {
       cols: sizes[i][0], rows: sizes[i][1], hard: hard,
-      fill: hard ? 0.88 : Math.min(0.82, 0.5 + n / 1500),
-      gap3: n < 5 ? 0.15 : 0.55,
+      fill: hard ? 0.94 : Math.min(0.88, 0.66 + n / 1200),
+      gap3: n < 5 ? 0.1 : 0.3,
       cones: n < 25 ? 0 : (n % 4 === 1 ? 2 : n % 7 === 3 ? 4 : 0),
-      turns: n < 5 ? 0 : n < 15 ? 1 : n < 60 ? 2 : 3,
+      turns: n < 5 ? 0 : n < 15 ? 1 : n < 60 ? 2 : hardM ? 4 : 3,
       turnP: n < 15 ? 0.5 : 0.6,
       amb: n >= 8 && n % 7 === 1 ? (n >= 200 && n % 3 === 0 ? 2 : 1) : 0,
       mixer: n >= 14 && n % 8 === 6 ? (n >= 400 && n % 5 === 1 ? 2 : 1) : 0,
@@ -45,10 +45,10 @@
 
   // Машины ставятся по одной так, что у новой выезд свободен относительно уже стоящих.
   // Выпуская их в обратном порядке, уровень всегда можно пройти.
-  function generate(n) {
-    var cf = config(n), cols = cols0(cf), rows = cf.rows, N = cols * rows;
+  function generate(n, hardM) {
+    var cf = config(n, hardM), cols = cols0(cf), rows = cf.rows, N = cols * rows;
     function cols0(c) { return c.cols; }
-    var rand = rng(Math.imul(n, 2654435761) ^ 0x5EED), i;
+    var rand = rng(Math.imul(n, 2654435761) ^ (hardM ? 0x7A3D : 0x5EED)), i;
     var body = new Uint8Array(N), coneAt = new Uint8Array(N), cones = [];
     var owners = [], blocked = [];
     for (i = 0; i < N; i++) owners.push([]);
@@ -153,7 +153,7 @@
     for (i = 0; i < cf.lights; i++) pick('light');
     for (i = 0; i < cf.peds; i++) pick('ped');
 
-    return { n: n, cols: cols, rows: rows, hard: cf.hard, cones: cones, cars: cars, timed: timed, hs: hs, vs: vs };
+    return { n: n, hardMode: !!hardM, cols: cols, rows: rows, hard: cf.hard, cones: cones, cars: cars, timed: timed, hs: hs, vs: vs };
   }
 
   function isBlocked(t, now) { // занят ли переход/красный ли свет в момент now (мс)

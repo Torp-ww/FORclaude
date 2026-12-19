@@ -6,7 +6,7 @@ const seen = new Set();
 let miss = 0;
 const st = { cars: [1e9, 0], turns: 0, amb: 0, mixer: 0, light: 0, ped: 0, cone: 0 };
 for (let n = 1; n <= L.TOTAL; n++) {
-  const lv = L.generate(n);
+  const lv = L.generate(n, n % 4 === 0);
   const occ = new Set(lv.cones.map(c => c.x + ',' + c.y));
   const road = (x, y) => lv.hs.includes(y) || lv.vs.includes(x);
   for (const c of lv.cones) assert(road(c.x, c.y), 'конус вне дороги ' + n);

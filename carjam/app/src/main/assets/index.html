@@ -9,41 +9,46 @@
   html, body { height: 100%; overflow: hidden; background: #2c3550; color: #fff; font-family: sans-serif; }
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   .screen.on { display: flex; }
-  button { font: inherit; font-weight: 700; color: #fff; border: 0; border-radius: 14px; background: #4b5a85; box-shadow: 0 4px 0 #1c2338; padding: 12px; }
-  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #1c2338; }
-  button.go { background: #35b86b; box-shadow: 0 4px 0 #1f7a45; }
+  button { font: inherit; font-size: 13px; font-weight: 700; color: #fff; border: 0; border-radius: 10px; background: #4b5a85; box-shadow: 0 3px 0 #1c2338; padding: 8px; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #1c2338; }
+  button.go { background: #35b86b; box-shadow: 0 3px 0 #1f7a45; }
   button:disabled { opacity: .4; }
-  .top { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
-  .top h2 { flex: 1; text-align: center; font-size: 20px; }
-  .top button { min-width: 52px; }
-  #menu { justify-content: center; align-items: center; gap: 16px; }
-  #menu h1 { font-size: 52px; letter-spacing: 1px; color: #ffd23f; text-shadow: 0 5px 0 #1c2338; }
-  #menu p { opacity: .75; margin-bottom: 14px; }
-  #menu button { width: 240px; font-size: 20px; padding: 15px; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; }
+  .top .mid { flex: 1; text-align: center; line-height: 1.1; }
+  .top h2 { font-size: 14px; font-weight: 700; }
+  .top button { width: 36px; height: 32px; padding: 0; font-size: 16px; }
+  #menu { justify-content: center; align-items: center; gap: 10px; }
+  #menu h1 { font-size: 40px; letter-spacing: 1px; color: #ffd23f; text-shadow: 0 4px 0 #1c2338; }
+  #menu p { opacity: .75; font-size: 12px; margin-bottom: 6px; }
+  #menu > button { width: 220px; font-size: 16px; padding: 11px; }
+  #menu .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 220px; }
+  #menu .row button { font-size: 12px; padding: 8px 2px; }
   #field { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; }
-  #info { text-align: center; font-size: 14px; opacity: .85; min-height: 20px; padding: 0 12px; }
-  #hearts { text-align: center; font-size: 38px; line-height: 40px; letter-spacing: 6px; }
-  #hearts .on { color: #ff4d5e; text-shadow: 0 2px 0 #7a1423; }
+  #info { text-align: center; font-size: 12px; opacity: .85; min-height: 16px; padding: 0 10px; }
+  #hearts { font-size: 20px; line-height: 22px; letter-spacing: 3px; }
+  #hearts .on { color: #ff4d5e; text-shadow: 0 1px 0 #7a1423; }
   #hearts .off { color: #7d86a3; }
-  #hearts .pop { animation: pop .5s; }
-  @keyframes pop { 0% { transform: scale(1.5); color: #fff; } 100% { transform: scale(1); } }
-  .bar { display: flex; gap: 8px; padding: 10px; }
-  .bar button { flex: 1; font-size: 12px; padding: 8px 2px; }
-  .bar b { display: block; font-size: 22px; line-height: 1.3; }
+  #hearts .pop { animation: pop .5s; display: inline-block; }
+  @keyframes pop { 0% { transform: scale(1.7); color: #fff; } 100% { transform: scale(1); } }
+  .bar { display: flex; gap: 5px; padding: 6px 8px 8px; }
+  .bar button { flex: 1; font-size: 9px; padding: 4px 0; border-radius: 9px; }
+  .bar b { display: block; font-size: 16px; line-height: 1.25; }
   .bar button.sel { background: #e0563f; }
   #win { position: fixed; inset: 0; background: rgba(15,20,35,.75); display: none; align-items: center; justify-content: center; z-index: 5; }
   #win.on { display: flex; }
-  #win div { background: #3a466b; border-radius: 22px; padding: 26px; width: 280px; text-align: center; display: flex; flex-direction: column; gap: 14px; }
-  #stars { font-size: 44px; color: #ffd23f; }
-  .jump { display: flex; gap: 8px; padding: 4px 12px 10px; }
-  .jump input { flex: 1; min-width: 0; font-size: 18px; padding: 10px; border-radius: 12px; border: 0; }
-  #grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 4px 12px 12px; align-content: start; }
-  #grid button { padding: 12px 0; font-size: 14px; }
-  #grid button.done { background: #35b86b; box-shadow: 0 4px 0 #1f7a45; }
-  #grid button.cur { outline: 3px solid #ffd23f; }
-  #skins { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; align-content: start; }
-  #skins button { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  #skins button.cur { outline: 3px solid #ffd23f; }
+  #win div { background: #3a466b; border-radius: 18px; padding: 20px; width: 250px; text-align: center; display: flex; flex-direction: column; gap: 9px; }
+  #win h2 { font-size: 18px; }
+  #win button { font-size: 14px; padding: 10px; }
+  #stars { font-size: 36px; color: #ffd23f; }
+  .jump { display: flex; gap: 6px; padding: 2px 10px 8px; }
+  .jump input { flex: 1; min-width: 0; font-size: 15px; padding: 7px; border-radius: 9px; border: 0; }
+  #grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 2px 10px 10px; align-content: start; }
+  #grid button { padding: 9px 0; font-size: 12px; }
+  #grid button.done { background: #35b86b; box-shadow: 0 3px 0 #1f7a45; }
+  #grid button.cur { outline: 2px solid #ffd23f; }
+  #skins { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 8px 10px; align-content: start; }
+  #skins button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; padding: 6px 2px; }
+  #skins button.cur { outline: 2px solid #ffd23f; }
 </style>
 </head>
 <body>
@@ -51,40 +56,45 @@
   <h1>РАЗЪЕЗД</h1>
   <p>60 000 уровней · всё бесплатно · без рекламы</p>
   <button class="go" id="play">Играть</button>
+  <button id="daily">Испытание дня</button>
   <button id="toLevels">Все уровни</button>
   <button id="toGarage">Гараж</button>
-  <button id="sound"></button>
-  <button id="vibro"></button>
+  <div class="row">
+    <button id="sound"></button>
+    <button id="music"></button>
+    <button id="vibro"></button>
+    <button id="hard"></button>
+  </div>
   <button id="upd" style="display:none"></button>
-  <small id="updInfo" style="opacity:.7;min-height:16px"></small>
+  <small id="updInfo" style="opacity:.7;min-height:14px;font-size:11px"></small>
 </section>
 
 <section id="game" class="screen">
-  <div class="top"><button id="home">☰</button><h2 id="title"></h2><button id="restart">↻</button></div>
-  <div id="hearts"></div>
+  <div class="top"><button id="home">☰</button><div class="mid"><h2 id="title"></h2><div id="hearts"></div></div><button id="restart">↻</button></div>
   <div id="info"></div>
   <canvas id="field"></canvas>
   <div class="bar">
     <button id="prev"><b>⏮</b>Назад</button>
     <button id="hint"><b>💡</b>Подсказка</button>
-    <button id="undo"><b>↶</b>Отменить</button>
+    <button id="undo"><b>↶</b>Отмена</button>
     <button id="tow"><b>🏗</b>Эвакуатор</button>
+    <button id="siren"><b>🚨</b>Сирена</button>
     <button id="next"><b>⏭</b>Дальше</button>
   </div>
 </section>
 
 <section id="levels" class="screen">
-  <div class="top"><button data-back>←</button><h2 id="range"></h2></div>
+  <div class="top"><button data-back>←</button><div class="mid"><h2 id="range"></h2></div><span style="width:36px"></span></div>
   <div class="jump"><input id="num" type="number" inputmode="numeric" min="1" max="60000" placeholder="Номер уровня 1–60000"><button class="go" id="jump">Перейти</button></div>
   <div id="grid"></div>
   <div class="bar">
-    <button data-page="-1000">−1000</button><button data-page="-50">−50</button>
-    <button data-page="50">+50</button><button data-page="1000">+1000</button>
+    <button data-page="-1000"><b>−1000</b></button><button data-page="-50"><b>−50</b></button>
+    <button data-page="50"><b>+50</b></button><button data-page="1000"><b>+1000</b></button>
   </div>
 </section>
 
 <section id="garage" class="screen">
-  <div class="top"><button data-back>←</button><h2>Гараж: всё открыто</h2></div>
+  <div class="top"><button data-back>←</button><div class="mid"><h2>Гараж: всё открыто</h2></div><span style="width:36px"></span></div>
   <div id="skins"></div>
 </section>
 

@@ -3,9 +3,9 @@
   var L = window.Levels, $ = function (id) { return document.getElementById(id); };
   var canvas = $('field'), ctx = canvas.getContext('2d');
   var M = 0.55; // поля вокруг карты, в клетках
-  var HEARTS = 3;
+  var HEARTS = 3; // сердец на уровень: 3, в сложном режиме 2
 
-  var save = { level: 1, done: {}, skin: 0, sound: true, vibro: true, seen: {} };
+  var save = { level: 1, done: {}, skin: 0, sound: true, music: true, vibro: true, hard: false, streak: 0, dailyDone: '', seen: {} };
   try { Object.assign(save, JSON.parse(localStorage.getItem('razezd') || '{}')); } catch (e) {}
   if (!save.seen) save.seen = {};
   function store() { try { localStorage.setItem('razezd', JSON.stringify(save)); } catch (e) {} }
@@ -16,6 +16,9 @@
     { name: 'Патруль', colors: ['#eef2f8', '#dfe6f0', '#2b3a67', '#eef2f8', '#34467a', '#d8dfea', '#eef2f8', '#2b3a67'], deco: 'police' },
     { name: 'Гонки', colors: ['#d90429', '#0077ff', '#111827', '#00b894', '#ff6b00', '#7209b7', '#f8f9fa', '#ffbe0b'], deco: 'stripes' },
     { name: 'Ретро', colors: ['#c8553d', '#588b8b', '#e0a458', '#6a8d73', '#8d6a9f', '#b5838d', '#d9cdb4', '#4a6fa5'] },
+    { name: 'Стройка', colors: ['#f4f4f0', '#f2c230', '#e87a1e', '#dcdcd6', '#f4f4f0', '#f2c230', '#e87a1e', '#c9c9c2'], deco: 'hazard' },
+    { name: 'Тёмные', colors: ['#2b2f3a', '#3a4150', '#4a2b2b', '#243b2f', '#2e2b4a', '#4a3a24', '#1f2a38', '#3b3b3b'] },
+    { name: 'Неон', colors: ['#00e5ff', '#ff2bd6', '#b6ff00', '#ff7a00', '#7c4dff', '#00ff9d', '#ff3d71', '#ffe600'], deco: 'stripes' },
     { name: 'Конфеты', colors: ['#ff8fab', '#8ecae6', '#ffd6a5', '#b9fbc0', '#cdb4db', '#ffadad', '#fdffb6', '#a0c4ff'] }
   ];
   var TIPS = {
@@ -26,26 +29,77 @@
     ped: 'Пешеходы переходят дорогу: пока они идут, проезда нет'
   };
 
-  // ---------- звук и вибрация ----------
-  var audio;
-  function beep(freq, dur, type, to, vol) {
-    if (!save.sound) return;
+  // ---------- звук (синтез Web Audio, файлов нет) ----------
+  var ac, master, noiseBuf, musicTimer = 0, musicStep = 0;
+  function audio() {
+    if (!ac) {
+      try {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+        var n = ac.sampleRate, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+        for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+        noiseBuf = b;
+      } catch (e) { ac = null; }
+    }
+    if (ac && ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(f, dur, type, to, vol, delay, music) {
+    if (!audio() || (!save.sound && !music)) return;
     try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      audio.resume();
-      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (delay || 0);
       o.type = type || 'sine';
-      o.frequency.setValueAtTime(freq, t);
+      o.frequency.setValueAtTime(f, t);
       if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-      g.gain.setValueAtTime(vol || 0.12, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      o.connect(g); g.connect(audio.destination); o.start(); o.stop(t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol || 0.1, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
     } catch (e) {}
   }
+  function noise(dur, vol, freq, delay, kind) {
+    if (!audio() || !save.sound) return;
+    try {
+      var s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + (delay || 0);
+      s.buffer = noiseBuf; f.type = kind || 'lowpass'; f.frequency.value = freq || 800;
+      g.gain.setValueAtTime(vol || 0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
+    } catch (e) {}
+  }
+  var sfx = {
+    click: function () { tone(760, 0.05, 'square', 520, 0.035); },
+    go: function () { tone(70, 0.5, 'sawtooth', 190, 0.05); tone(140, 0.45, 'sawtooth', 330, 0.03); noise(0.4, 0.05, 500); },
+    honk: function () { tone(415, 0.3, 'square', 415, 0.06); tone(523, 0.3, 'square', 523, 0.06); },
+    crash: function () { noise(0.28, 0.22, 900); tone(120, 0.3, 'sine', 38, 0.22); },
+    heart: function () { tone(560, 0.14, 'triangle', 420, 0.1, 0.12); tone(400, 0.28, 'triangle', 220, 0.1, 0.26); },
+    amb: function () { for (var i = 0; i < 4; i++) tone(i % 2 ? 930 : 690, 0.2, 'square', 0, 0.04, i * 0.21); tone(110, 0.6, 'sawtooth', 160, 0.04); },
+    mixer: function () { tone(52, 0.9, 'sawtooth', 68, 0.12); tone(104, 0.8, 'square', 90, 0.03); noise(0.9, 0.07, 220); },
+    cone: function () { noise(0.2, 0.2, 1400); tone(240, 0.12, 'triangle', 90, 0.12); },
+    tow: function () { tone(260, 0.35, 'sine', 1300, 0.09); noise(0.3, 0.05, 3000, 0, 'highpass'); },
+    siren: function () { for (var i = 0; i < 3; i++) { tone(520, 0.45, 'sawtooth', 1050, 0.045, i * 0.9); tone(1050, 0.45, 'sawtooth', 520, 0.045, i * 0.9 + 0.45); } },
+    ding: function () { tone(1320, 0.18, 'sine', 0, 0.06); },
+    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i === 3 ? 0.7 : 0.18, 'triangle', 0, 0.1, i * 0.11); tone(f * 2, 0.3, 'sine', 0, 0.03, i * 0.11 + 0.02); }); },
+    lose: function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, 0.3, 'sawtooth', f * 0.97, 0.06, i * 0.2); }); }
+  };
+  // тихая фоновая музыка: пентатоника с басом
+  function startMusic() {
+    clearInterval(musicTimer); musicTimer = 0;
+    if (!save.music || !audio()) return;
+    var sc = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3], seq = [0, 2, 4, 2, 5, 4, 2, 1, 0, 2, 4, 7, 5, 4, 2, 4], bass = [130.8, 146.8, 110, 98];
+    musicTimer = setInterval(function () {
+      if (document.hidden || !save.music) return;
+      var i = musicStep++;
+      tone(sc[seq[i % 16]], 0.55, 'sine', 0, 0.028, 0, true);
+      if (i % 4 === 0) tone(bass[Math.floor(i / 4) % 4], 1.4, 'triangle', 0, 0.04, 0, true);
+    }, 360);
+  }
+  document.addEventListener('pointerdown', function first() { document.removeEventListener('pointerdown', first); audio(); startMusic(); });
+  document.addEventListener('visibilitychange', function () { if (ac) { if (document.hidden) ac.suspend(); else ac.resume(); } });
   function buzz(ms) { if (save.vibro && navigator.vibrate) navigator.vibrate(ms); }
 
   // ---------- состояние ----------
   var level, history, moving, hearts, over, hinted, towMode, scale = 1, ox = 0, oy = 0, winTimer, infoTimer;
+  var parts = [], sirenUntil = 0, daily = false, lastT = 0;
 
   function hash(a, b, n) { var h = Math.imul(a * 73856093 ^ b * 19349663 ^ n * 83492791, 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
 
@@ -108,18 +162,32 @@
     return [p[0], p[1], Math.atan2(a[0] - b[0], b[1] - a[1])];
   }
 
-  function load(n) {
+  function today(d) { d = d || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function dailyLevel() { var s = today(), h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return 1000 + ((h >>> 0) % 58000); }
+  function streak() { var d = save.dailyDone; return d === today() || d === today(new Date(Date.now() - 864e5)) ? save.streak : 0; }
+  function finishDaily() {
+    if (save.dailyDone === today()) return;
+    save.streak = save.dailyDone === today(new Date(Date.now() - 864e5)) ? (save.streak || 0) + 1 : 1;
+    save.dailyDone = today(); store();
+  }
+
+  function load(n, opts) {
     n = Math.max(1, Math.min(L.TOTAL, Math.floor(n) || 1));
     clearTimeout(winTimer);
-    level = L.generate(n);
+    daily = !!(opts && opts.daily);
+    var hardM = daily || save.hard;
+    HEARTS = hardM ? 2 : 3;
+    sirenUntil = 0; parts = [];
+    $('siren').classList.remove('sel');
+    level = L.generate(n, hardM);
     prepare(level);
     history = []; moving = []; hearts = HEARTS; over = false; hinted = null; towMode = false;
-    save.level = n; store();
+    if (!daily) { save.level = n; store(); }
     $('win').classList.remove('on');
     $('tow').classList.remove('sel');
-    $('title').textContent = 'Уровень ' + n;
-    $('prev').disabled = n === 1;
-    $('next').disabled = n === L.TOTAL;
+    $('title').textContent = daily ? 'Испытание дня · уровень ' + n : 'Уровень ' + n + (save.hard ? ' · сложно' : '');
+    $('prev').disabled = daily || n === 1;
+    $('next').disabled = daily || n === L.TOTAL;
     drawHearts();
     var tip = '';
     if (level.cars.some(function (c) { return c.turns.length; }) && !save.seen.turn) tip = 'turn';
@@ -136,7 +204,7 @@
   function left() { return level.cars.filter(function (c) { return !c.gone; }).length; }
   function info(text, ms) {
     clearTimeout(infoTimer);
-    var base = (level.hard ? 'Сложный уровень · ' : '') + 'Машин осталось: ' + left();
+    var base = (level.hard && !level.hardMode ? 'Сложный уровень · ' : '') + 'Машин осталось: ' + left();
     $('info').textContent = text || base;
     if (text && ms !== 0) infoTimer = setTimeout(function () { $('info').textContent = base; }, ms || 2200);
     $('undo').disabled = !history.length || over;
@@ -158,47 +226,52 @@
     removed.forEach(function (cn) {
       var idx = c.path.findIndex(function (p) { return p[0] === cn.x && p[1] === cn.y; });
       cn.until = start + timeFor(Math.max(0, (c.len - 1) / 2 + 1 + idx - c.len / 2 + 0.3), 'mixer') * 1000;
+      setTimeout(sfx.cone, Math.max(0, cn.until - start));
     });
     history.push({ car: c, cones: removed });
     hinted = null;
     moving.push({ car: c, start: start, tow: byTow });
-    if (byTow) beep(500, 0.25, 'triangle', 900);
-    else if (c.type === 'amb') { beep(660, 0.18, 'square', 660, 0.07); setTimeout(function () { beep(880, 0.2, 'square', 880, 0.07); }, 200); setTimeout(function () { beep(660, 0.18, 'square', 660, 0.07); }, 420); }
-    else if (c.type === 'mixer') beep(90, 0.5, 'sawtooth', 130, 0.1);
-    else beep(220, 0.25, 'triangle', 520);
+    if (byTow) sfx.tow();
+    else if (c.type === 'amb') sfx.amb();
+    else if (c.type === 'mixer') sfx.mixer();
+    else sfx.go();
     buzz(12);
     info();
     if (!left()) {
-      var n = level.n, h = hearts;
+      var n = level.n, stars = Math.max(1, 3 - (HEARTS - hearts));
+      confetti();
       winTimer = setTimeout(function () {
-        save.done[n] = Math.max(h, save.done[n] || 0); store();
-        endDialog(true, h);
-      }, 1000);
+        save.done[n] = Math.max(stars, save.done[n] || 0); store();
+        if (daily) finishDaily();
+        endDialog(true, stars);
+      }, 1100);
     }
   }
 
   function endDialog(win, h) {
     var n = level.n;
-    $('winTitle').textContent = win ? 'Уровень ' + n + ' пройден!' : 'Сердца закончились';
+    $('winTitle').textContent = win ? (daily ? 'Испытание пройдено!' : 'Уровень ' + n + ' пройден!') : 'Сердца закончились';
     $('stars').textContent = win ? '★★★'.slice(0, h) + '☆☆☆'.slice(0, 3 - h) : '♡♡♡';
-    $('winText').textContent = win ? (h === 3 ? 'Идеально, ни одной ошибки' : 'Сердец осталось: ' + h) : 'Попробуйте ещё раз — бесплатно и без ограничений';
-    $('winNext').style.display = win && n < L.TOTAL ? '' : 'none';
+    $('winText').textContent = win ? (daily ? 'Серия дней подряд: ' + streak() + (h === 3 ? ' · без ошибок' : '') : h === 3 ? 'Идеально, ни одной ошибки' : 'Ошибок: ' + (3 - h)) : 'Попробуйте ещё раз — бесплатно и без ограничений';
+    $('winNext').style.display = win && !daily && n < L.TOTAL ? '' : 'none';
     $('win').classList.add('on');
-    if (win) beep(520, 0.4, 'sine', 1040); else beep(300, 0.5, 'sawtooth', 100);
+    if (win) sfx.win(); else sfx.lose();
   }
 
   var CRASH = { car: 'Впереди другая машина', cone: 'Конус на пути', light: 'Красный свет!', ped: 'Пешеход на переходе!' };
   function tap(c) {
     if (over) return;
     if (towMode) { towMode = false; $('tow').classList.remove('sel'); return drive(c, true); }
-    var now = performance.now(), b = L.blocker(level, c, now, true);
+    var now = performance.now(), b = L.blocker(level, c, now, now > sirenUntil);
     if (!b) return drive(c, false);
     hearts--; hinted = null;
     c.bump = { start: now, dist: b.free + 0.15 };
     if (b.hit) b.hit.flash = now + b.free * 90;
     drawHearts(true);
     info(CRASH[b.kind], 1800);
-    beep(b.kind === 'light' ? 330 : 130, 0.2, 'square', 70);
+    sfx.crash(); sfx.honk(); sfx.heart();
+    var q = at(c.track, 1.5 + c.len / 2 + b.free);
+    burst(q[0], q[1], '#ffd23f', 14, 4, 0.45, 0.05);
     buzz(60);
     if (hearts <= 0) {
       over = true;
@@ -260,30 +333,45 @@
     rr(g, x + 0.08, y + h - 0.1, 0.16, 0.07, 0.03, '#ff4d4d'); rr(g, x + w - 0.24, y + h - 0.1, 0.16, 0.07, 0.03, '#ff4d4d');
   }
 
+  function shade(hex, k) { // k>0 светлее, k<0 темнее
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, t = k < 0 ? 0 : 255, a = Math.abs(k);
+    return 'rgb(' + Math.round(r + (t - r) * a) + ',' + Math.round(g + (t - g) * a) + ',' + Math.round(b + (t - b) * a) + ')';
+  }
+  function grad(g, x0, y0, x1, y1, stops) {
+    var gr = g.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(function (st) { gr.addColorStop(st[0], st[1]); });
+    return gr;
+  }
+
   // машина носом вверх, центр в (0,0), единица — клетка
   function drawCar(g, len, color, deco, withArrow, now) {
-    var w = 0.78, h = len - 0.16, x = -w / 2, y = -h / 2;
+    var w = 0.8, h = len - 0.14, x = -w / 2, y = -h / 2, i;
     wheels(g, x, w, y, h);
-    rr(g, x, y, w, h, 0.22, color);
+    rr(g, x - 0.05, y + 0.2, 0.07, 0.1, 0.03, shade(color, -0.3));          // зеркала
+    rr(g, x + w - 0.02, y + 0.2, 0.07, 0.1, 0.03, shade(color, -0.3));
+    rr(g, x, y, w, h, 0.25, grad(g, x, 0, x + w, 0, [[0, shade(color, -0.32)], [0.22, shade(color, 0.2)], [0.6, color], [1, shade(color, -0.4)]]));
+    rr(g, x + 0.06, y + 0.05, 0.1, h - 0.3, 0.05, 'rgba(255,255,255,.16)');   // блик по борту
     lamps(g, x, w, y, h);
-    var wy = y + (len === 3 ? 0.34 : 0.42);
-    rr(g, x + 0.09, wy, w - 0.18, 0.3, 0.09, '#243049');
-    rr(g, x + 0.11, y + h - 0.4, w - 0.22, 0.2, 0.07, '#243049');
-    var ry = wy + 0.34, rh = y + h - 0.44 - ry;
-    rr(g, x + 0.08, ry, w - 0.16, rh, 0.1, 'rgba(255,255,255,.22)');
-    if (deco === 'stripes') { g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(-0.12, ry, 0.07, rh); g.fillRect(0.05, ry, 0.07, rh); }
-    if (deco === 'taxi') for (var i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#111' : '#fff'; g.fillRect(x + 0.09 + i * 0.1, ry, 0.1, 0.09); }
-    if (deco === 'police') { g.fillStyle = '#e5484d'; g.fillRect(-0.25, ry, 0.25, 0.1); g.fillStyle = '#3b82f6'; g.fillRect(0, ry, 0.25, 0.1); }
+    var wy = y + (len === 3 ? 0.34 : 0.4);
+    rr(g, x + 0.08, wy, w - 0.16, 0.32, 0.1, grad(g, 0, wy, 0, wy + 0.32, [[0, '#33415f'], [1, '#18203a']]));   // лобовое стекло
+    rr(g, x + 0.15, wy + 0.04, 0.2, 0.06, 0.03, 'rgba(200,230,255,.55)');
+    rr(g, x + 0.11, y + h - 0.42, w - 0.22, 0.22, 0.08, grad(g, 0, y + h - 0.42, 0, y + h - 0.2, [[0, '#18203a'], [1, '#2c3a5a']]));
+    var ry = wy + 0.36, rh = y + h - 0.46 - ry;
+    rr(g, x + 0.07, ry, w - 0.14, rh, 0.1, grad(g, x, 0, x + w, 0, [[0, 'rgba(255,255,255,.1)'], [0.5, 'rgba(255,255,255,.3)'], [1, 'rgba(0,0,0,.1)']]));
+    g.strokeStyle = 'rgba(0,0,0,.14)'; g.lineWidth = 0.02;
+    g.beginPath(); g.moveTo(x + 0.04, ry + rh / 2); g.lineTo(x + w - 0.04, ry + rh / 2); g.stroke(); // шов дверей
+    if (deco === 'stripes') { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-0.12, y + 0.08, 0.07, h - 0.16); g.fillRect(0.05, y + 0.08, 0.07, h - 0.16); }
+    if (deco === 'taxi') { for (i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#111' : '#fff'; g.fillRect(x + 0.09 + i * 0.1, ry + rh / 2 - 0.05, 0.1, 0.09); } rr(g, -0.12, ry - 0.1, 0.24, 0.1, 0.03, '#fff7c2'); }
+    if (deco === 'police') { g.fillStyle = '#e5484d'; g.fillRect(-0.25, ry - 0.06, 0.25, 0.1); g.fillStyle = '#3b82f6'; g.fillRect(0, ry - 0.06, 0.25, 0.1); }
+    if (deco === 'hazard') { g.fillStyle = '#e8590c'; for (i = 0; i < 4; i++) g.fillRect(x + 0.08 + i * 0.17, y + h - 0.2, 0.09, 0.09); }
     if (deco === 'amb') {
-      rr(g, x, y + h * 0.55, w, 0.14, 0.02, '#e5484d');           // полоса по борту
+      rr(g, x, y + h * 0.55, w, 0.14, 0.02, '#e5484d');
       var f = Math.floor(now / 250) % 2;
-      rr(g, x + 0.08, ry - 0.02, 0.3, 0.12, 0.04, f ? '#e5484d' : '#3b82f6'); // мигалки
-      rr(g, 0.02 + x + w / 2 - 0.02, ry - 0.02, 0.3, 0.12, 0.04, f ? '#3b82f6' : '#e5484d');
-      var gl = f ? 'rgba(229,72,77,.35)' : 'rgba(59,130,246,.35)';
-      dot(g, x + 0.2, ry + 0.04, 0.3, f ? 'rgba(229,72,77,.25)' : 'rgba(59,130,246,.0)');
-      dot(g, x + w - 0.2, ry + 0.04, 0.3, f ? 'rgba(59,130,246,.0)' : 'rgba(229,72,77,.25)');
-      void gl;
-      g.fillStyle = '#e5484d'; g.fillRect(-0.05, y + h - 0.37, 0.1, 0.28); g.fillRect(-0.14, y + h - 0.28, 0.28, 0.1); // крест
+      rr(g, x + 0.08, ry - 0.02, 0.3, 0.12, 0.04, f ? '#e5484d' : '#3b82f6');
+      rr(g, x + w / 2 + 0.02, ry - 0.02, 0.3, 0.12, 0.04, f ? '#3b82f6' : '#e5484d');
+      dot(g, x + 0.2, ry + 0.04, 0.34, f ? 'rgba(229,72,77,.28)' : 'rgba(59,130,246,0)');
+      dot(g, x + w - 0.2, ry + 0.04, 0.34, f ? 'rgba(59,130,246,0)' : 'rgba(229,72,77,.28)');
+      g.fillStyle = '#e5484d'; g.fillRect(-0.05, y + h - 0.37, 0.1, 0.28); g.fillRect(-0.14, y + h - 0.28, 0.28, 0.1);
     }
     if (withArrow) arrow(g, ry + rh / 2 + 0.02, withArrow);
   }
@@ -315,7 +403,8 @@
     var skin = SKINS[save.skin] || SKINS[0];
     ctx.save();
     ctx.translate(p[0] + 0.07, p[1] + 0.1); ctx.rotate(p[2]);
-    rr(ctx, -0.4, -c.len / 2 + 0.08, 0.8, c.len - 0.16, 0.22, 'rgba(0,0,0,.3)');
+    rr(ctx, -0.44, -c.len / 2 + 0.04, 0.88, c.len - 0.08, 0.28, 'rgba(0,0,0,.14)');
+    rr(ctx, -0.38, -c.len / 2 + 0.1, 0.76, c.len - 0.2, 0.22, 'rgba(0,0,0,.2)');
     ctx.restore();
     ctx.save();
     ctx.translate(p[0], p[1]); ctx.rotate(p[2]);
@@ -325,20 +414,48 @@
     ctx.restore();
   }
 
+  // ---------- частицы ----------
+  function puff(x, y) { parts.push({ k: 'smoke', x: x, y: y, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, life: 0, max: 0.55, r: 0.07 }); }
+  function burst(x, y, c, n, speed, life, r) {
+    for (var i = 0; i < n; i++) { var a = Math.random() * 6.3, v = speed * (0.4 + Math.random() * 0.6); parts.push({ k: 'spark', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0, max: life * (0.6 + Math.random() * 0.6), r: r, c: c }); }
+  }
+  function confetti() {
+    var cs = ['#ff5a5f', '#ffd23f', '#3bc9db', '#51cf66', '#b197fc', '#ff922b'];
+    for (var i = 0; i < 70; i++) parts.push({ k: 'conf', x: Math.random() * level.cols, y: -0.4 - Math.random() * 1.5, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 3, rot: Math.random() * 6, life: 0, max: 1.6 + Math.random() * 0.6, r: 0.08, c: cs[i % cs.length] });
+  }
+  function drawParts(dt) {
+    parts = parts.filter(function (p) { p.life += dt; return p.life < p.max; });
+    parts.forEach(function (p) {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      var k = p.life / p.max;
+      if (p.k === 'smoke') { ctx.globalAlpha = 0.4 * (1 - k); dot(ctx, p.x, p.y, p.r * (1 + k * 2.4), '#eceef5'); }
+      else if (p.k === 'spark') { p.vy += 6 * dt; ctx.globalAlpha = 1 - k; dot(ctx, p.x, p.y, p.r, p.c); }
+      else { p.vy += 4 * dt; p.rot += dt * 9; ctx.globalAlpha = 1 - k * k; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r); ctx.restore(); }
+    });
+    ctx.globalAlpha = 1;
+  }
+
   function drawTree(x, y, v) {
-    dot(ctx, x + 0.56, y + 0.62, 0.3, 'rgba(0,0,0,.18)');
-    dot(ctx, x + 0.5, y + 0.52, 0.3, '#2f7d3a'); dot(ctx, x + 0.4 + v * 0.1, y + 0.42, 0.18, '#3e9a4a'); dot(ctx, x + 0.6, y + 0.6, 0.13, '#276b32');
+    var cx = x + 0.5, cy = y + 0.5, r = 0.3 + v * 0.07;
+    dot(ctx, cx + 0.08, cy + 0.11, r, 'rgba(0,0,0,.22)');
+    var g = ctx.createRadialGradient(cx - 0.1, cy - 0.1, 0.02, cx, cy, r);
+    g.addColorStop(0, v > 0.5 ? '#6ac46b' : '#58b95f'); g.addColorStop(1, '#236a2f');
+    dot(ctx, cx, cy, r, g);
+    dot(ctx, cx - 0.1, cy - 0.1, 0.09, 'rgba(255,255,255,.14)');
+    dot(ctx, cx + 0.12, cy + 0.08, 0.07, 'rgba(0,0,0,.12)');
   }
   function drawHouse(x, y, v) {
-    var roofs = ['#c8553d', '#4a6fa5', '#8d6a9f', '#e0a458'];
-    rr(ctx, x + 0.14 + 0.05, y + 0.2, 0.74, 0.7, 0.08, 'rgba(0,0,0,.18)');
-    rr(ctx, x + 0.12, y + 0.14, 0.74, 0.7, 0.08, '#e8e1d0');
-    rr(ctx, x + 0.08, y + 0.1, 0.82, 0.42, 0.08, roofs[Math.floor(v * 4)]);
-    rr(ctx, x + 0.42, y + 0.56, 0.16, 0.24, 0.04, '#6b5b45');
+    var roofs = ['#c8553d', '#4a6fa5', '#8d6a9f', '#d29a45'], c = roofs[Math.floor(v * 4)];
+    rr(ctx, x + 0.17, y + 0.2, 0.76, 0.72, 0.06, 'rgba(0,0,0,.22)');
+    rr(ctx, x + 0.12, y + 0.14, 0.76, 0.72, 0.06, '#efe7d6');
+    rr(ctx, x + 0.08, y + 0.1, 0.43, 0.76, 0.05, shade(c, 0.14));
+    rr(ctx, x + 0.49, y + 0.1, 0.43, 0.76, 0.05, shade(c, -0.18));
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x + 0.49, y + 0.1, 0.025, 0.76);
+    rr(ctx, x + 0.68, y + 0.2, 0.1, 0.1, 0.02, '#8a5a44');
   }
 
   function drawTimed(t, now) {
-    var cx = t.x + 0.5, cy = t.y + 0.5, blocked = L.isBlocked(t, now);
+    var cx = t.x + 0.5, cy = t.y + 0.5, blocked = now > sirenUntil && L.isBlocked(t, now);
     if (t.kind === 'light') {
       dot(ctx, cx, cy, 0.46, blocked ? 'rgba(229,72,77,.28)' : 'rgba(60,200,110,.22)');
       ctx.strokeStyle = blocked ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 0.07;
@@ -361,13 +478,14 @@
     requestAnimationFrame(draw);
     if (!level || !$('game').classList.contains('on')) return;
     var dpr = window.devicePixelRatio || 1, W = level.cols, H = level.rows;
+    var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
     // панель-карта: машины уезжают за её край
     ctx.save();
     ctx.beginPath(); ctx.roundRect(-M, -M, W + M * 2, H + M * 2, 0.5); ctx.clip();
-    ctx.fillStyle = '#5c9e52'; ctx.fillRect(-M, -M, W + M * 2, H + M * 2);
+    ctx.fillStyle = grad(ctx, 0, -M, 0, H + M, [[0, '#63a957'], [1, '#4f9249']]); ctx.fillRect(-M, -M, W + M * 2, H + M * 2);
     // улицы идут сквозь всю карту и дальше, за край
     ctx.fillStyle = '#4a4f5d';
     level.hs.forEach(function (r) { ctx.fillRect(-M, r, W + M * 2, 1); });
@@ -441,10 +559,12 @@
       var s = 1.5 + travel(t, c.type);
       if (s > c.track.total - 0.5) return false;
       place(pose(c.track, s), c, now);
+      if (Math.random() < 0.5) { var bk = at(c.track, Math.max(0, s - 0.9)); puff(bk[0], bk[1]); }
       return true;
     });
+    drawParts(dt);
+    if (now < sirenUntil) { ctx.fillStyle = Math.floor(now / 260) % 2 ? 'rgba(229,72,77,.12)' : 'rgba(59,130,246,.12)'; ctx.fillRect(-M, -M, W + M * 2, H + M * 2); }
     ctx.restore();
-    rr(ctx, -M, -M, 0, 0, 0, 'transparent');
   }
   requestAnimationFrame(draw);
 
@@ -461,6 +581,7 @@
   // ---------- экраны ----------
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
+    if (id === 'menu') toggles();
     if (id !== 'game') { $('win').classList.remove('on'); clearTimeout(winTimer); }
   }
 
@@ -483,7 +604,7 @@
     var box = $('skins'); box.innerHTML = '';
     SKINS.forEach(function (s, i) {
       var b = document.createElement('button'), cv = document.createElement('canvas'), g = cv.getContext('2d');
-      cv.width = 240; cv.height = 200; cv.style.width = '120px';
+      cv.width = 240; cv.height = 200; cv.style.width = '88px';
       [0, 1].forEach(function (k) {
         g.save(); g.translate(70 + k * 100, 100); g.scale(90, 90); drawCar(g, 2, s.colors[k], s.deco, true, 0); g.restore();
       });
@@ -497,7 +618,11 @@
 
   function toggles() {
     $('sound').textContent = 'Звук: ' + (save.sound ? 'вкл' : 'выкл');
+    $('music').textContent = 'Музыка: ' + (save.music ? 'вкл' : 'выкл');
     $('vibro').textContent = 'Вибрация: ' + (save.vibro ? 'вкл' : 'выкл');
+    $('hard').textContent = 'Режим: ' + (save.hard ? 'сложный' : 'обычный');
+    var st = streak();
+    $('daily').textContent = 'Испытание дня' + (save.dailyDone === today() ? ' ✓' : '') + (st ? ' · серия ' + st : '');
   }
   toggles();
 
@@ -508,12 +633,16 @@
   $('toGarage').onclick = garage;
   $('sound').onclick = function () { save.sound = !save.sound; store(); toggles(); };
   $('vibro').onclick = function () { save.vibro = !save.vibro; store(); toggles(); };
+  $('music').onclick = function () { save.music = !save.music; store(); toggles(); startMusic(); };
+  $('hard').onclick = function () { save.hard = !save.hard; store(); toggles(); };
+  $('daily').onclick = function () { load(dailyLevel(), { daily: true }); };
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) sfx.click(); });
   $('home').onclick = function () { show('menu'); };
   document.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { show('menu'); }; });
   document.querySelectorAll('[data-page]').forEach(function (b) { b.onclick = function () { levelsScreen(page + Number(b.dataset.page)); }; });
   $('jump').onclick = function () { var n = parseInt($('num').value, 10); if (n) { $('num').blur(); load(n); } };
   $('num').onkeydown = function (e) { if (e.key === 'Enter') $('jump').onclick(); };
-  $('restart').onclick = $('winAgain').onclick = function () { load(level.n); };
+  $('restart').onclick = $('winAgain').onclick = function () { load(level.n, { daily: daily }); };
   $('prev').onclick = function () { load(level.n - 1); };
   $('next').onclick = $('winNext').onclick = function () { load(level.n + 1); };
   $('hint').onclick = function () {
@@ -536,6 +665,15 @@
     towMode = !towMode;
     $('tow').classList.toggle('sel', towMode);
     info(towMode ? 'Нажмите на любую машину — эвакуатор уберёт её' : '', towMode ? 0 : 1);
+  };
+
+  $('siren').onclick = function () {
+    if (over) return;
+    sirenUntil = performance.now() + 7000;
+    $('siren').classList.add('sel');
+    sfx.siren();
+    info('Сирена: светофоры и пешеходы стоят 7 секунд', 2500);
+    setTimeout(function () { if (performance.now() >= sirenUntil - 50) $('siren').classList.remove('sel'); }, 7050);
   };
 
   // обновление из GitHub (только в Android-приложении)
