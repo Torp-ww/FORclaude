@@ -538,6 +538,23 @@
     info(towMode ? 'Нажмите на любую машину — эвакуатор уберёт её' : '', towMode ? 0 : 1);
   };
 
+  // обновление из GitHub (только в Android-приложении)
+  if (window.Android) {
+    var upd = $('upd'), mode = 'check';
+    var setUpd = function (text, m) { mode = m; upd.style.display = ''; upd.textContent = text; };
+    setUpd('Проверить обновления', 'check');
+    upd.className = '';
+    upd.onclick = function () {
+      if (mode === 'new') { $('updInfo').textContent = 'Скачивание…'; window.Android.install(); }
+      else if (mode === 'check') { $('updInfo').textContent = 'Проверяю…'; window.Android.check(); }
+    };
+    window.onUpdate = function (r) {
+      if (r.state === 'new') { setUpd('Обновить до сборки ' + r.ver, 'new'); upd.className = 'go'; $('updInfo').textContent = 'Доступно обновление: сборка ' + r.ver + ' (у вас ' + r.cur + ')'; }
+      else { $('updInfo').textContent = r.text || ''; if (r.state === 'perm') upd.className = 'go'; else if (r.state === 'none' || r.state === 'error') { setUpd('Проверить обновления', 'check'); upd.className = ''; } }
+    };
+    window.Android.check();
+  }
+
   // кнопка «Назад» на Android: true — обработано игрой
   window.onBack = function () {
     if ($('menu').classList.contains('on')) return false;
