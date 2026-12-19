@@ -22,6 +22,7 @@
     amb: 'Скорая с мигалкой проезжает на красный и сквозь пешеходов',
     mixer: 'Бетономешалка сносит конусы на своём пути',
     light: 'Светофор: на красный ехать нельзя — потеряете сердце',
+    turn: 'Стрелка на крыше — маршрут: где она изогнута, там машина повернёт',
     ped: 'Пешеходы переходят дорогу: пока они идут, проезда нет'
   };
 
@@ -58,6 +59,8 @@
       var last = pts[pts.length - 1], e = c.exit;
       pts.push([last[0] + L.DX[e] * 1, last[1] + L.DY[e] * 1], [last[0] + L.DX[e] * 14, last[1] + L.DY[e] * 14]);
       c.track = smooth(pts);
+      c.turns = [];
+      for (var q = 1; q < c.pd.length; q++) if (c.pd[q] !== c.pd[q - 1]) c.turns.push((c.pd[q] - c.pd[q - 1] + 4) % 4);
       c.center = bc;
     });
     // кварталы: прямоугольники клеток между улицами
@@ -119,7 +122,8 @@
     $('next').disabled = n === L.TOTAL;
     drawHearts();
     var tip = '';
-    if (level.cars.some(function (c) { return c.type === 'amb'; }) && !save.seen.amb) tip = 'amb';
+    if (level.cars.some(function (c) { return c.turns.length; }) && !save.seen.turn) tip = 'turn';
+    else if (level.cars.some(function (c) { return c.type === 'amb'; }) && !save.seen.amb) tip = 'amb';
     else if (level.cars.some(function (c) { return c.type === 'mixer'; }) && !save.seen.mixer) tip = 'mixer';
     else if (level.timed.some(function (t) { return t.kind === 'light'; }) && !save.seen.light) tip = 'light';
     else if (level.timed.some(function (t) { return t.kind === 'ped'; }) && !save.seen.ped) tip = 'ped';
@@ -222,12 +226,31 @@
     g.fillStyle = fill; g.fill();
   }
   function dot(g, x, y, r, fill) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); }
-  function arrow(g, cy, big) {
-    var s = big ? 1 : 0.85;
-    g.beginPath();
-    g.moveTo(0, cy - 0.24 * s); g.lineTo(0.22 * s, cy); g.lineTo(0.08 * s, cy); g.lineTo(0.08 * s, cy + 0.22 * s);
-    g.lineTo(-0.08 * s, cy + 0.22 * s); g.lineTo(-0.08 * s, cy); g.lineTo(-0.22 * s, cy); g.closePath();
-    g.fillStyle = '#fff'; g.strokeStyle = '#1c2338'; g.lineWidth = 0.05; g.stroke(); g.fill();
+  // Стрелка-маршрут на крыше: прямая, если машина едет прямо, и с изгибом там, где она повернёт.
+  // turns: список поворотов по порядку, 1 — направо, 3 — налево (показываем первые два)
+  function arrow(g, cy, turns) {
+    turns = Array.isArray(turns) ? turns.slice(0, 2) : [];
+    var seg = turns.length ? 0.24 : 0.42, pts = [[0, 0]], hx = 0, hy = -1, x = 0, y = 0, i;
+    for (i = 0; i <= turns.length; i++) {
+      x += hx * seg; y += hy * seg; pts.push([x, y]);
+      if (i < turns.length) { var nx = turns[i] === 1 ? -hy : hy, ny = turns[i] === 1 ? hx : -hx; hx = nx; hy = ny; }
+    }
+    var minx = 9, maxx = -9, miny = 9, maxy = -9;
+    pts.forEach(function (p) { minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); });
+    var sx = -(minx + maxx) / 2, sy = cy - (miny + maxy) / 2 - 0.05;
+    g.save(); g.translate(sx, sy);
+    g.lineJoin = 'round'; g.lineCap = 'butt';
+    var tip = [x + hx * 0.17, y + hy * 0.17], px = -hy * 0.14, py = hx * 0.14;
+    [['#1c2338', 0.18, 0.04], [turns.length ? '#ffe66d' : '#fff', 0.1, 0]].forEach(function (st) {
+      g.strokeStyle = g.fillStyle = st[0]; g.lineWidth = st[1];
+      g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+      for (i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+      g.stroke();
+      g.beginPath(); g.moveTo(tip[0] + hx * st[2], tip[1] + hy * st[2]);
+      g.lineTo(x + px * (1 + st[2] * 3), y + py * (1 + st[2] * 3)); g.lineTo(x - px * (1 + st[2] * 3), y - py * (1 + st[2] * 3));
+      g.closePath(); g.fill();
+    });
+    g.restore();
   }
   function wheels(g, x, w, y, h) {
     [[x - 0.06, y + 0.16], [x + w - 0.08, y + 0.16], [x - 0.06, y + h - 0.52], [x + w - 0.08, y + h - 0.52]].forEach(function (p) { rr(g, p[0], p[1], 0.14, 0.36, 0.05, '#151822'); });
@@ -262,7 +285,7 @@
       void gl;
       g.fillStyle = '#e5484d'; g.fillRect(-0.05, y + h - 0.37, 0.1, 0.28); g.fillRect(-0.14, y + h - 0.28, 0.28, 0.1); // крест
     }
-    if (withArrow) arrow(g, ry + rh / 2 + 0.02, true);
+    if (withArrow) arrow(g, ry + rh / 2 + 0.02, withArrow);
   }
 
   function drawMixer(g, withArrow, now) {
@@ -279,7 +302,7 @@
     for (var k = -2; k < 7; k++) { g.beginPath(); g.moveTo(x - 0.2, y + 0.9 + k * 0.5 + off); g.lineTo(x + w + 0.2, y + 1.3 + k * 0.5 + off); g.stroke(); }
     g.restore();
     dot(g, 0, y + h - 0.28, 0.2, '#8a919e'); dot(g, 0, y + h - 0.28, 0.1, '#5b6270');
-    if (withArrow) arrow(g, y + 1.6, true);
+    if (withArrow) arrow(g, y + 1.6, withArrow);
   }
 
   function drawVeh(g, c, color, deco, withArrow, now) {
@@ -296,7 +319,7 @@
     ctx.restore();
     ctx.save();
     ctx.translate(p[0], p[1]); ctx.rotate(p[2]);
-    drawVeh(ctx, c, skin.colors[c.color], skin.deco, true, now);
+    drawVeh(ctx, c, skin.colors[c.color], skin.deco, c.turns, now);
     if (c === hinted && now % 600 < 360) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 0.12; ctx.strokeRect(-0.46, -c.len / 2, 0.92, c.len); }
     if (c.flash && now > c.flash && now < c.flash + 350) rr(ctx, -0.39, -c.len / 2 + 0.08, 0.78, c.len - 0.16, 0.22, 'rgba(255,40,40,.55)');
     ctx.restore();
