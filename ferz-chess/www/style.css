@@ -121,3 +121,25 @@ svg.b .pg .sl{stroke:#7a7f92}svg.b .pg *{stroke:#8d93a8;stroke-width:1.1}svg.b .
 .k-bb{color:#3fd9e0}.k-g{color:#8fd45a}.k-i{color:#7fa6f0}.k-d{color:#f0c648}.k-m{color:#f59a3c}.k-bl{color:#ff6b70}
 .mv1.k-bb,.mv1.k-g,.mv1.k-i,.mv1.k-d,.mv1.k-m,.mv1.k-bl{font-weight:700}
 #ovText{white-space:pre-line}
+
+.bots{display:flex;flex-direction:column;gap:8px}
+.bt{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:14px;background:var(--card);border:2px solid transparent;text-align:left;width:100%}
+.bt.on{border-color:var(--ac);background:var(--card2)}
+.bt .nm{flex:1;min-width:0}.bt .nm b{font-size:16px}.bt .nm small{display:block;color:var(--tx2);font-size:12px;line-height:1.3;margin-top:1px}
+.bt .elo{font-weight:800;font-size:18px;color:var(--ac);font-variant-numeric:tabular-nums}
+.rv{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 6px;font-size:14px}
+.rv.pop{animation:rvin .28s ease both}
+@keyframes rvin{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.rvb{font-style:normal;font-weight:800;min-width:26px;height:26px;padding:0 6px;border-radius:13px;display:grid;place-items:center;font-size:13px;background:var(--card2)}
+.rvt{color:var(--tx2)}.rvt b{color:var(--tx)}
+.k-be{color:#7ed957}.k-ex{color:#9ad96a}.k-go{color:#b8c49a}.k-bo{color:#c9a27a}.k-fo{color:#9aa6c0}
+.bg span.k-be{background:#5fae3a;color:#fff}.bg span.k-ex{background:#7bbf4e;color:#fff}.bg span.k-go{background:#8c9b6a;color:#fff}.bg span.k-bo{background:#a07a52;color:#fff}.bg span.k-fo{background:#6b7690;color:#fff}
+.bg span{animation:pop .32s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+.pc.in svg{animation:pin .45s cubic-bezier(.2,.9,.3,1.25) both;animation-delay:var(--d,0ms)}
+@keyframes pin{from{opacity:0;transform:scale(.35) translateY(-30%)}to{opacity:1;transform:none}}
+#board.intro .sq{animation:fade .5s ease both}
+.box{animation:boxin .25s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes boxin{from{opacity:0;transform:scale(.92) translateY(10px)}to{opacity:1;transform:none}}
+.mlist .mv1:last-child{animation:fade .3s ease both}
+.big,.chip,.bt{transition:transform .12s,background .2s,border-color .2s}

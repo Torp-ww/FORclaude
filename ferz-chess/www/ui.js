@@ -12,19 +12,33 @@
     { n: 'Орех', l: '#e8d7b4', d: '#a9784f' }, { n: 'Океан', l: '#dfe9f2', d: '#6c8fb3' },
     { n: 'Лес', l: '#e6ebd0', d: '#7a9a5e' }, { n: 'Сланец', l: '#d6d6dc', d: '#7b7f92' }, { n: 'Роза', l: '#f3dede', d: '#c07a8c' }
   ];
-  const LEVELS = [
-    { n: 'Новичок', d: 'Часто ошибается и зевает фигуры. Хорош для знакомства с игрой.' },
-    { n: 'Любитель', d: 'Видит простые угрозы, но пропускает тактику на пару ходов.' },
-    { n: 'Клуб', d: 'Играет осмысленно, замечает двух- и трёхходовые комбинации.' },
-    { n: 'Опытный', d: 'Серьёзный соперник: считает тактику и редко подставляется.' },
-    { n: 'Мастер', d: 'Самый сильный уровень. Думает дольше всех и почти не ошибается.' }
+  const BOTS = [
+    { elo: 250, n: 'Тоша', a: '🐣', d: 'Только учится: двигает фигуры почти наугад и постоянно их зевает.', depth: 1, ms: 60, noise: 700, rnd: 0.5 },
+    { elo: 400, n: 'Соня', a: '🐰', d: 'Знает, как ходят фигуры, но часто подставляет их под бой.', depth: 1, ms: 80, noise: 500, rnd: 0.32 },
+    { elo: 600, n: 'Борис', a: '🐻', d: 'Берёт всё подряд и не думает о защите.', depth: 1, ms: 100, noise: 330, rnd: 0.18 },
+    { elo: 800, n: 'Алиса', a: '🦊', d: 'Видит угрозу в один ход, но пропускает двойные удары.', depth: 2, ms: 160, noise: 230, rnd: 0.1 },
+    { elo: 1000, n: 'Макс', a: '🐯', d: 'Играет бодро, иногда зевает фигуру в сложной позиции.', depth: 2, ms: 220, noise: 160, rnd: 0.05 },
+    { elo: 1200, n: 'Лена', a: '🦉', d: 'Уверенный любитель: замечает простую тактику.', depth: 2, ms: 320, noise: 100, rnd: 0.02 },
+    { elo: 1500, n: 'Игорь', a: '🐺', d: 'Клубный игрок: считает на 3 хода вперёд.', depth: 3, ms: 600, noise: 50, rnd: 0 },
+    { elo: 1800, n: 'Виктор', a: '🦅', d: 'Сильный практик: редко ошибается в тактике.', depth: 4, ms: 1000, noise: 22, rnd: 0 },
+    { elo: 2200, n: 'Эмма', a: '🐉', d: 'Мастерский уровень. Наказывает за любую неточность.', depth: 4, ms: 1800, noise: 6, rnd: 0 },
+    { elo: 2600, n: 'Ферзь', a: '👑', d: 'Максимальная сила движка. Думает дольше всех.', depth: 6, ms: 3200, noise: 0, rnd: 0 }
   ];
+  const bot = i => BOTS[Math.max(1, Math.min(BOTS.length, i)) - 1];
+  const GR = {
+    brilliant: { s: '!!', n: 'Блестящий ход', c: 'bb', note: '!!' }, great: { s: '!', n: 'Сильный ход', c: 'g', note: '!' },
+    interesting: { s: '!?', n: 'Интересный ход', c: 'i', note: '!?' }, best: { s: '★', n: 'Лучший ход', c: 'be' },
+    excellent: { s: '✓', n: 'Отличный ход', c: 'ex' }, good: { s: '•', n: 'Хороший ход', c: 'go' },
+    book: { s: '♟', n: 'Дебютный ход', c: 'bo' }, forced: { s: '→', n: 'Вынужденный ход', c: 'fo' },
+    inaccuracy: { s: '?!', n: 'Неточность', c: 'd', note: '?!' }, mistake: { s: '?', n: 'Ошибка', c: 'm', note: '?' }, blunder: { s: '??', n: 'Зевок', c: 'bl', note: '??' }
+  };
   const TCS = [
     { n: 'Без времени', base: 0, inc: 0 }, { n: '3 мин', base: 180, inc: 0 }, { n: '5 мин', base: 300, inc: 0 },
     { n: '10 мин', base: 600, inc: 0 }, { n: '10 + 5', base: 600, inc: 5 }, { n: '15 + 10', base: 900, inc: 10 }
   ];
-  const DEF = { marks: true, theme: 0, pstyle: 'classic', hints: true, coords: true, autoq: false, autoflip: false, sound: true, vol: 80, vib: true, lvl: 3, color: 1, tc: 0 };
+  const DEF = { marks: true, theme: 0, pstyle: 'classic', hints: true, coords: true, autoq: false, autoflip: false, sound: true, vol: 80, vib: true, color: 1, tc: 0, lvl: 5 };
   let S = Object.assign({}, DEF, store.get('ferz.settings', {}));
+  S.lvl = Math.max(1, Math.min(BOTS.length, S.lvl | 0 || 5));
   const saveS = () => store.set('ferz.settings', S);
 
   /* ---------- вспомогательное ---------- */
@@ -56,9 +70,9 @@
 
   /* ---------- главное меню ---------- */
   function refreshHome() {
-    const sv = store.get('ferz.save', null);
+    const sv0 = store.get('ferz.save', null), sv = sv0 && sv0.v === 2 ? sv0 : null;
     $('bResume').style.display = sv ? '' : 'none';
-    if (sv) $('resInfo').textContent = (sv.mode === 'ai' ? 'Компьютер, уровень ' + sv.level : 'Игра вдвоём') + ' · ходов: ' + Math.ceil(sv.moves.length / 2);
+    if (sv) $('resInfo').textContent = (sv.mode === 'ai' ? bot(sv.level).n + ' · ' + bot(sv.level).elo : 'Игра вдвоём') + ' · ходов: ' + Math.ceil(sv.moves.length / 2);
   }
   let setupMode = 'ai';
   $('bAI').onclick = () => { setupMode = 'ai'; openSetup(); };
@@ -72,12 +86,12 @@
     $('setupTitle').textContent = setupMode === 'ai' ? 'Игра с компьютером' : 'Игра вдвоём';
     $('aiOpts').style.display = setupMode === 'ai' ? '' : 'none';
     const lv = $('lvl'); lv.innerHTML = '';
-    LEVELS.forEach((L, i) => {
-      const b = document.createElement('button'); b.className = 'chip' + (S.lvl === i + 1 ? ' on' : '');
-      b.innerHTML = '<b>' + (i + 1) + '</b><span>' + L.n + '</span>';
+    BOTS.forEach((B, i) => {
+      const b = document.createElement('button'); b.className = 'bt' + (S.lvl === i + 1 ? ' on' : '');
+      b.innerHTML = '<span class="av">' + B.a + '</span><span class="nm"><b>' + B.n + '</b><small>' + B.d + '</small></span><span class="elo">' + B.elo + '</span>';
       b.onclick = () => { S.lvl = i + 1; saveS(); openSetup(); }; lv.appendChild(b);
     });
-    $('lvlDesc').textContent = LEVELS[S.lvl - 1].d;
+    $('lvlDesc').textContent = '';
     document.querySelectorAll('#colors .chip').forEach(c => {
       c.classList.toggle('on', +c.dataset.v === S.color);
       c.onclick = () => { S.color = +c.dataset.v; saveS(); openSetup(); };
@@ -118,16 +132,17 @@
   let pcEls = new Map();
   const dpos = sq => { const r = sq >> 3, c = sq & 7; return G.flipped ? [7 - r, 7 - c] : [r, c]; };
   function place(el, sq) { const p = dpos(sq); el.style.transform = 'translate(' + p[1] * 100 + '%,' + p[0] * 100 + '%)'; }
-  function mkPiece(p, sq) {
-    const el = document.createElement('div'); el.className = 'pc';
+  function mkPiece(p, sq, d) {
+    const el = document.createElement('div'); el.className = 'pc' + (d != null ? ' in' : '');
+    if (d != null) { el.style.setProperty('--d', d + 'ms'); setTimeout(() => el.classList.remove('in'), d + 700); }
     el.innerHTML = window.pieceSVG(p > 0 ? 1 : -1, 'PNBRQK'[Math.abs(p) - 1]);
     el.style.transition = 'none'; place(el, sq); pcsEl.appendChild(el);
     requestAnimationFrame(() => { el.style.transition = ''; });
     return el;
   }
-  function renderPieces(st) {
+  function renderPieces(st, intro) {
     pcsEl.innerHTML = ''; pcEls = new Map();
-    for (let i = 0; i < 64; i++) if (st.b[i]) pcEls.set(i, mkPiece(st.b[i], i));
+    for (let i = 0; i < 64; i++) if (st.b[i]) pcEls.set(i, mkPiece(st.b[i], i, intro ? 120 + (7 - (i >> 3) + (i & 7)) * 28 : null));
     sqEls.forEach((e, i) => { const p = dpos(i); e.style.order = p[0] * 8 + p[1]; });
     addCoords();
   }
@@ -156,7 +171,7 @@
     const mkk = lm && S.marks ? G.marks[G.view - 1] : '';
     if (mkk) {
       const bg = document.createElement('div'); bg.className = 'bg'; place(bg, lm.t);
-      bg.innerHTML = '<span class="k-' + MK[mkk] + '">' + mkk + '</span>'; pcsEl.appendChild(bg);
+      bg.innerHTML = '<span class="k-' + GR[mkk].c + '">' + GR[mkk].s + '</span>'; pcsEl.appendChild(bg);
     }
     sqEls.forEach((e, i) => {
       let cls = 'sq ' + e.classList.contains('d') ? '' : '';
@@ -180,7 +195,7 @@
   function matScore(st, side) { let s = 0; for (let i = 0; i < 64; i++) { const p = st.b[i]; if (p && (p > 0) === (side > 0) && Math.abs(p) < 6) s += PV[Math.abs(p)]; } return s; }
   function names(side) {
     if (G.mode === 'pvp') return [side === 1 ? 'Белые' : 'Чёрные', side === 1 ? '♔' : '♚'];
-    return side === G.human ? ['Вы', '🙂'] : ['Компьютер · ур. ' + G.level, '🤖'];
+    return side === G.human ? ['Вы', '🙂'] : [bot(G.level).n + ' · ' + bot(G.level).elo, bot(G.level).a];
   }
   function paintPlayers() {
     const st = G.states[G.view];
@@ -212,7 +227,7 @@
     const ml = $('mlist'); ml.innerHTML = '';
     G.sans.forEach((s, i) => {
       if (i % 2 === 0) { const n = document.createElement('span'); n.className = 'mv1 n'; n.textContent = (i / 2 + 1) + '.'; ml.appendChild(n); }
-      const b = document.createElement('button'); const mk = S.marks ? (G.marks[i] || '') : ''; b.className = 'mv1' + (G.view === i + 1 ? ' cur' : '') + (mk ? ' k-' + MK[mk] : ''); b.textContent = s + mk;
+      const b = document.createElement('button'); const mk = S.marks ? (G.marks[i] || '') : ''; b.className = 'mv1' + (G.view === i + 1 ? ' cur' : '') + (mk ? ' k-' + GR[mk].c : ''); b.textContent = s + (mk && GR[mk].note || '');
       b.onclick = () => jump(i + 1); ml.appendChild(b);
     });
     const cur = ml.querySelector('.cur') || ml.lastChild; if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -232,7 +247,13 @@
     $('tUndo').disabled = last < 1 || (G.mode === 'ai' && G.thinking && false);
     $('tHint').disabled = G.over || G.thinking || (G.mode === 'ai' && st.t !== G.human);
   }
-  function refresh() { paint(); paintPlayers(); paintMoves(); paintTitle(); }
+  function paintReview() {
+    const el = $('rv'), k = G.view > 0 && S.marks ? G.marks[G.view - 1] : '';
+    if (!k) { el.innerHTML = G.view > 0 && S.marks ? '<span class="rvt">Оцениваю ход…</span>' : ''; return; }
+    el.innerHTML = '<i class="rvb k-' + GR[k].c + '">' + GR[k].s + '</i><span class="rvt"><b>' + G.sans[G.view - 1] + '</b> — ' + GR[k].n + '</span>';
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }
+  function refresh() { paint(); paintPlayers(); paintMoves(); paintTitle(); paintReview(); }
 
   /* ---------- новая партия / загрузка ---------- */
   function newGame(o) {
@@ -240,18 +261,19 @@
     const st = C.newState();
     G = {
       mode: o.mode, level: o.level || 3, human: o.human || 1, tc: o.tc || TCS[0],
-      states: [st], moves: [], sans: [], marks: [], keys: [C.key(st)], view: 0, over: null,
+      states: [st], moves: [], sans: [], marks: [], losses: [], keys: [C.key(st)], view: 0, over: null,
       sel: null, hint: null, flipped: o.mode === 'ai' ? o.human === -1 : false, thinking: false, token: 0
     };
     G.clock = { 1: G.tc.base * 1000, '-1': G.tc.base * 1000 }; G.last = Date.now();
     G.legal = C.legalMoves(st);
-    renderPieces(st); show('game'); refresh(); Snd.play('start');
+    renderPieces(st, true); show('game'); refresh(); Snd.play('start');
+    bd.classList.add('intro'); setTimeout(() => bd.classList.remove('intro'), 900);
     $('mOver').classList.remove('on'); $('mMenu').classList.remove('on');
     saveGame(); maybeAI();
   }
   function saveGame() {
     if (!G || G.over) { store.set('ferz.save', null); return; }
-    store.set('ferz.save', { mode: G.mode, level: G.level, human: G.human, tc: G.tc, flipped: G.flipped, clock: G.clock, moves: G.moves.map(m => [m.f, m.t, m.fl, m.pr]), marks: G.marks });
+    store.set('ferz.save', { v: 2, mode: G.mode, level: G.level, human: G.human, tc: G.tc, flipped: G.flipped, clock: G.clock, moves: G.moves.map(m => [m.f, m.t, m.fl, m.pr]), marks: G.marks, losses: G.losses });
   }
   function loadGame() {
     const sv = store.get('ferz.save', null); if (!sv) return false;
@@ -263,7 +285,7 @@
   function newGameQuiet(sv) {
     stopAI();
     G = {
-      mode: sv.mode, level: sv.level, human: sv.human, tc: sv.tc, states: [C.newState()], moves: [], sans: [], marks: (sv.marks || []).slice(), keys: [], view: 0, over: null,
+      mode: sv.mode, level: sv.level, human: sv.human, tc: sv.tc, states: [C.newState()], moves: [], sans: [], marks: (sv.marks || []).slice(), losses: (sv.losses || []).slice(), keys: [], view: 0, over: null,
       sel: null, hint: null, flipped: !!sv.flipped, thinking: false, token: 0, clock: sv.clock, last: Date.now()
     };
     G.keys.push(C.key(G.states[0]));
@@ -289,7 +311,7 @@
     tickClock();
     if (G.tc.base) G.clock[mover] += G.tc.inc * 1000;
     G.last = Date.now();
-    G.states.push(ns); G.moves.push(m); G.sans.push(san); G.marks.push(''); G.keys.push(C.key(ns));
+    G.states.push(ns); G.moves.push(m); G.sans.push(san); G.marks.push(''); G.losses.push(null); G.keys.push(C.key(ns));
     G.view = G.states.length - 1; G.sel = null; G.hint = null;
     G.legal = C.legalMoves(ns);
     analyze(G, G.moves.length - 1, prev, m);
@@ -404,12 +426,12 @@
       else setTimeout(() => res(C.rate(state, 600, 3)), 60);
     });
   }
-  const MK = { '!!': 'bb', '!': 'g', '!?': 'i', '?!': 'd', '?': 'm', '??': 'bl' };
   function analyze(g, idx, prev, m) {
     askRate(prev).then(sc => {
       if (G !== g || g.moves[idx] !== m) return;
-      g.marks[idx] = C.classify(prev, m, sc, idx);
-      paint(); paintMoves(); saveGame();
+      const gr = C.grade(prev, m, sc, idx);
+      g.marks[idx] = gr.k; g.losses[idx] = gr.loss;
+      paint(); paintMoves(); paintReview(); saveGame();
     });
   }
   function askEngine(state, level, opts) {
@@ -428,10 +450,10 @@
     if (st.t === G.human) return;
     const token = ++G.token, started = Date.now();
     G.thinking = true; paintTitle();
-    const L = C.LEVELS[G.level - 1];
-    let ms = L.ms;
-    if (G.tc.base) ms = Math.max(120, Math.min(ms, G.clock[st.t] / 30));
-    askEngine(st, G.level, { ms }).then(d => {
+    const B = bot(G.level);
+    let ms = B.ms;
+    if (G.tc.base) ms = Math.max(60, Math.min(ms, G.clock[st.t] / 30));
+    askEngine(st, 3, { ms, depth: B.depth, noise: B.noise, rnd: B.rnd }).then(d => {
       if (!G || token !== G.token) return;
       const wait = Math.max(0, 450 - (Date.now() - started));
       setTimeout(() => {
@@ -455,11 +477,17 @@
     if (stt.result === 'd') { icon = '🤝'; title = 'Ничья'; Snd.play('draw'); }
     else if (G.mode === 'ai') { icon = mine === 'w' ? '🏆' : '😔'; title = mine === 'w' ? 'Вы победили!' : 'Вы проиграли'; Snd.play(mine === 'w' ? 'win' : 'lose'); }
     else { icon = '🏆'; title = 'Победили ' + (stt.result === 'w' ? 'белые' : 'чёрные'); Snd.play('win'); }
-    if (mine) { const st = store.get('ferz.stats', {}); const k = 'l' + G.level; st[k] = st[k] || { w: 0, d: 0, l: 0 }; st[k][mine]++; store.set('ferz.stats', st); }
+    if (mine) { const st = store.get('ferz.stats', {}); const k = 'e' + bot(G.level).elo; st[k] = st[k] || { w: 0, d: 0, l: 0 }; st[k][mine]++; store.set('ferz.stats', st); }
     vib([60, 50, 60]);
     $('ovIcon').textContent = icon; $('ovTitle').textContent = title; let ex = '';
     if (S.marks) {
-      const cnt = side => { const o = {}; G.marks.forEach((k, i) => { if (k && (i % 2 === 0) === (side === 1)) o[k] = (o[k] || 0) + 1; }); return ['!!', '!', '!?', '?!', '?', '??'].filter(k => o[k]).map(k => o[k] + '×' + k).join(' ') || '—'; };
+      const cnt = side => {
+        const o = {}, ls = [];
+        G.marks.forEach((k, i) => { if (k && (i % 2 === 0) === (side === 1)) { o[k] = (o[k] || 0) + 1; ls.push(G.losses[i] || 0); } });
+        const acc = ls.length ? Math.round(ls.reduce((a, l) => a + 100 * Math.exp(-l * 100 / 18), 0) / ls.length) : null;
+        const notes = ['brilliant', 'great', 'interesting', 'inaccuracy', 'mistake', 'blunder'].filter(k => o[k]).map(k => o[k] + '×' + GR[k].note).join(' ');
+        return (acc != null ? 'точность ' + acc + '%' : '—') + (notes ? ' · ' + notes : '');
+      };
       ex = '\nБелые: ' + cnt(1) + '\nЧёрные: ' + cnt(-1);
     }
     $('ovText').textContent = REASONS[stt.reason] + ' · ходов: ' + Math.ceil(G.moves.length / 2) + ex;
@@ -482,7 +510,7 @@
     G.token++; G.thinking = false;
     let n = 1;
     if (G.mode === 'ai') { const turnAfter = (k) => G.states[G.states.length - 1 - k].t; while (n < G.states.length - 1 && turnAfter(n) !== G.human) n++; }
-    for (let i = 0; i < n; i++) { G.states.pop(); G.moves.pop(); G.sans.pop(); G.marks.pop(); G.keys.pop(); }
+    for (let i = 0; i < n; i++) { G.states.pop(); G.moves.pop(); G.sans.pop(); G.marks.pop(); G.losses.pop(); G.keys.pop(); }
     G.over = null; G.view = G.states.length - 1; G.sel = null; G.hint = null; G.legal = C.legalMoves(G.states[G.view]);
     $('mOver').classList.remove('on'); renderPieces(G.states[G.view]); refresh(); saveGame(); Snd.play('move'); maybeAI();
   };
@@ -497,7 +525,7 @@
   };
   $('gBack').onclick = () => { saveGame(); show('home'); };
   $('gMenu').onclick = () => {
-    $('menuInfo').textContent = G.over ? 'Партия окончена' : (G.mode === 'ai' ? 'Компьютер · уровень ' + G.level : 'Игра вдвоём');
+    $('menuInfo').textContent = G.over ? 'Партия окончена' : (G.mode === 'ai' ? bot(G.level).n + ' · Эло ' + bot(G.level).elo : 'Игра вдвоём');
     $('mDraw').style.display = $('mRes').style.display = G.over ? 'none' : '';
     $('mMenu').classList.add('on');
   };
@@ -540,7 +568,7 @@
   /* ---------- статистика и настройки ---------- */
   function renderStats() {
     const st = store.get('ferz.stats', {}); let h = '<div class="stat h"><span>Уровень</span><b>Победы</b><b>Ничьи</b><b>Поражения</b></div>', total = 0;
-    LEVELS.forEach((L, i) => { const x = st['l' + (i + 1)] || { w: 0, d: 0, l: 0 }; total += x.w + x.d + x.l; h += '<div class="stat"><span>' + (i + 1) + ' · ' + L.n + '</span><b class="w1">' + x.w + '</b><b>' + x.d + '</b><b class="l1">' + x.l + '</b></div>'; });
+    BOTS.forEach(L => { const x = st['e' + L.elo] || { w: 0, d: 0, l: 0 }; total += x.w + x.d + x.l; h += '<div class="stat"><span>' + L.a + ' ' + L.n + ' · ' + L.elo + '</span><b class="w1">' + x.w + '</b><b>' + x.d + '</b><b class="l1">' + x.l + '</b></div>'; });
     $('statBody').innerHTML = (total ? '' : '<p style="color:var(--tx2)">Сыграйте первую партию с компьютером — результаты появятся здесь.</p>') + h;
   }
   function renderSettings() {

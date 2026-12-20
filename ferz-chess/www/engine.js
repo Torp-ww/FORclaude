@@ -348,6 +348,7 @@
     const root = legalMoves(s);
     if (!root.length) return null;
     if (root.length === 1) return { move: root[0], score: 0, depth: 0 };
+    if (opts.rnd && Math.random() < opts.rnd) return { move: root[Math.floor(Math.random() * root.length)], score: 0, depth: 0 };
     const ctx = { nodes: 0, deadline: Date.now() + ms, abort: false, killers: [] };
     let bestMove = root[0], bestScore = 0, doneDepth = 0;
     let ordered = orderMoves(s, root.slice(), ctx, 0);
@@ -466,7 +467,27 @@
     return '';
   }
 
-  const api = { rate, classify, isSacrifice, newState, fromFEN, legalMoves, make, status, san, key, inCheck, think, perft, evaluate, sqName, LEVELS, P, N, B, R, Q, K };
+  function wprob(cp) { cp = Math.max(-3000, Math.min(3000, cp)); return 1 / (1 + Math.pow(10, -cp / 400)); }
+  // Оценка каждого хода по потере ожидаемого результата (0..1) относительно лучшего хода
+  function grade(s, m, scores, ply) {
+    if (!scores) return { k: 'forced', loss: 0 };
+    const me = scores.find(x => x.m.f === m.f && x.m.t === m.t && (x.m.pr || 0) === (m.pr || 0));
+    if (!me) return { k: 'good', loss: 0.03 };
+    const loss = Math.max(0, wprob(scores[0].sc) - wprob(me.sc));
+    const sym = classify(s, m, scores, ply);
+    if (sym === '!!') return { k: 'brilliant', loss };
+    if (sym === '!') return { k: 'great', loss };
+    if (sym === '!?') return { k: 'interesting', loss };
+    if (loss > 0.2) return { k: 'blunder', loss };
+    if (loss > 0.1) return { k: 'mistake', loss };
+    if (loss > 0.05) return { k: 'inaccuracy', loss };
+    if (ply < 8 && loss <= 0.02) return { k: 'book', loss };
+    if (loss <= 0.005) return { k: 'best', loss };
+    if (loss <= 0.02) return { k: 'excellent', loss };
+    return { k: 'good', loss };
+  }
+
+  const api = { grade, rate, classify, isSacrifice, newState, fromFEN, legalMoves, make, status, san, key, inCheck, think, perft, evaluate, sqName, LEVELS, P, N, B, R, Q, K };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Chess = api;
 })(typeof self !== 'undefined' ? self : this);
