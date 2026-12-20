@@ -21,6 +21,17 @@ eq('perft pos4 d3', C.perft(p4, 3), 9467);
 const p5 = C.fromFEN('rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8');
 eq('perft pos5 d3', C.perft(p5, 3), 62379);
 
+// оценки ходов: зевок ферзя должен получить '??', лучший ход — без отметки плохого
+const bl = C.fromFEN('4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1');
+const sc = C.rate(bl, 1500, 4);
+const qxd5 = C.legalMoves(bl).find(m => m.f === 51 && m.t === 27);
+eq('Rxd5 лучший ход (не ошибка)', ['', '!', '!!', '!?'].includes(C.classify(bl, qxd5, sc, 10)), true);
+const bl2 = C.fromFEN('4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1');
+const rd2 = C.legalMoves(bl2).find(m => m.f === 51 && m.t === 52 - 8 + 8 - 0 && false) || C.legalMoves(bl2).find(m => m.f === 60 && m.t === 61);
+eq('Kf1 при взятии ферзя -> ошибка', ['??', '?', '?!'].includes(C.classify(bl2, rd2, sc, 10)), true);
+// жертва ферзя на защищённое поле ()
+const sacPos = C.fromFEN('2r3k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1');
+eq('Qd1-d8+ жертва определяется', C.isSacrifice(sacPos, C.legalMoves(sacPos).find(m => m.f === 59 && m.t === 3)), true);
 // мат в 1 должен находиться на любом уровне >=2
 const mate1 = C.fromFEN('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1');
 const r = C.think(mate1, 3);

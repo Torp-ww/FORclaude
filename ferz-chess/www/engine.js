@@ -387,7 +387,86 @@
     return n;
   }
 
-  const api = { newState, fromFEN, legalMoves, make, status, san, key, inCheck, think, perft, evaluate, sqName, LEVELS, P, N, B, R, Q, K };
+
+  /* ---------- оценка качества хода ---------- */
+  function minAttacker(b, sq, by) {
+    const r = sq >> 3, c = sq & 7, pr = r + by;
+    if (pr >= 0 && pr < 8 && ((c > 0 && b[pr * 8 + c - 1] === by * P) || (c < 7 && b[pr * 8 + c + 1] === by * P))) return P;
+    for (let k = 0; k < 8; k++) {
+      const rr = r + KN[k][0], cc = c + KN[k][1];
+      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === by * N) return N;
+    }
+    const ray = (dirs, types) => {
+      for (const d of dirs) {
+        let rr = r + d[0], cc = c + d[1];
+        while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) {
+          const p = b[rr * 8 + cc];
+          if (p) { if (types.some(x => p === by * x)) return true; break; }
+          rr += d[0]; cc += d[1];
+        }
+      }
+      return false;
+    };
+    if (ray(BD, [B])) return B;
+    if (ray(RD, [R])) return R;
+    if (ray(BD.concat(RD), [Q])) return Q;
+    for (let k = 0; k < 8; k++) {
+      const rr = r + KG[k][0], cc = c + KG[k][1];
+      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === by * K) return K;
+    }
+    return 0;
+  }
+  // жертва: фигура ставится под бой дешёвой фигуры или без защиты, и итоговая потеря материала заметна
+  function isSacrifice(s, m) {
+    const p = Math.abs(s.b[m.f]);
+    if (p === P || p === K) return false;
+    const ns = make(s, m), side = s.t;
+    const capV = (m.fl & 1) ? VAL[Math.abs(s.b[m.t]) || 1] : 0;
+    const v = VAL[p];
+    const a = minAttacker(ns.b, m.t, -side);
+    if (!a) return false;
+    const hanging = !attacked(ns.b, m.t, side);
+    const lost = hanging ? v : (VAL[a] < v - 50 ? v - VAL[a] : 0);
+    return lost - capV >= 200;
+  }
+  // оценки всех ходов позиции (с точки зрения ходящего), по убыванию
+  function rate(s, ms, maxDepth) {
+    const root = legalMoves(s);
+    if (root.length < 2) return null;
+    const ctx = { nodes: 0, deadline: Date.now() + ms, abort: false, killers: [] };
+    let ordered = orderMoves(s, root.slice(), ctx, 0), result = null;
+    for (let d = 1; d <= maxDepth; d++) {
+      const sc = [];
+      for (const m of ordered) {
+        const v = -search(make(s, m), d - 1, -Infinity, Infinity, 1, ctx);
+        if (ctx.abort) break;
+        sc.push({ m, sc: v });
+      }
+      if (ctx.abort) break;
+      sc.sort((a, b) => b.sc - a.sc);
+      result = sc; ordered = sc.map(x => x.m);
+    }
+    return result;
+  }
+  // '!!' блестящий, '!' сильный, '!?' интересный, '?!' сомнительный, '?' ошибка, '??' зевок
+  function classify(s, m, scores, ply) {
+    if (!scores) return '';
+    const cl = x => Math.max(-800, Math.min(800, x));
+    const me = scores.find(x => x.m.f === m.f && x.m.t === m.t && (x.m.pr || 0) === (m.pr || 0));
+    if (!me) return '';
+    const best = cl(scores[0].sc), mine = cl(me.sc), loss = best - mine;
+    if (loss >= 300) return '??';
+    if (loss >= 150) return '?';
+    if (loss >= 70) return '?!';
+    if (ply < 6 || best <= -600 || best >= 600) return '';
+    const second = scores.length > 1 ? cl(scores[1].sc) : -800;
+    if (isSacrifice(s, m) && loss <= 30 && mine >= -50) return mine >= 100 ? '!!' : '!?';
+    if (loss <= 10 && !(m.fl & 1) && best - second >= 400 && best > -300) return '!!';
+    if (loss <= 10 && best - second >= 150) return '!';
+    return '';
+  }
+
+  const api = { rate, classify, isSacrifice, newState, fromFEN, legalMoves, make, status, san, key, inCheck, think, perft, evaluate, sqName, LEVELS, P, N, B, R, Q, K };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Chess = api;
 })(typeof self !== 'undefined' ? self : this);

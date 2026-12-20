@@ -23,7 +23,7 @@
     { n: 'Без времени', base: 0, inc: 0 }, { n: '3 мин', base: 180, inc: 0 }, { n: '5 мин', base: 300, inc: 0 },
     { n: '10 мин', base: 600, inc: 0 }, { n: '10 + 5', base: 600, inc: 5 }, { n: '15 + 10', base: 900, inc: 10 }
   ];
-  const DEF = { theme: 0, pstyle: 'classic', hints: true, coords: true, autoq: false, autoflip: false, sound: true, vol: 80, vib: true, lvl: 3, color: 1, tc: 0 };
+  const DEF = { marks: true, theme: 0, pstyle: 'classic', hints: true, coords: true, autoq: false, autoflip: false, sound: true, vol: 80, vib: true, lvl: 3, color: 1, tc: 0 };
   let S = Object.assign({}, DEF, store.get('ferz.settings', {}));
   const saveS = () => store.set('ferz.settings', S);
 
@@ -152,6 +152,12 @@
     const targets = new Map();
     if (G.sel != null && S.hints) G.legal.filter(m => m.f === G.sel).forEach(m => targets.set(m.t, (m.fl & 1) ? 'cp' : 'mv'));
     const ksq = C.inCheck(st) ? st.b.findIndex(p => p === st.t * 6) : -1;
+    pcsEl.querySelectorAll('.bg').forEach(x => x.remove());
+    const mkk = lm && S.marks ? G.marks[G.view - 1] : '';
+    if (mkk) {
+      const bg = document.createElement('div'); bg.className = 'bg'; place(bg, lm.t);
+      bg.innerHTML = '<span class="k-' + MK[mkk] + '">' + mkk + '</span>'; pcsEl.appendChild(bg);
+    }
     sqEls.forEach((e, i) => {
       let cls = 'sq ' + e.classList.contains('d') ? '' : '';
       e.classList.toggle('last', !!lm && (lm.f === i || lm.t === i));
@@ -206,7 +212,7 @@
     const ml = $('mlist'); ml.innerHTML = '';
     G.sans.forEach((s, i) => {
       if (i % 2 === 0) { const n = document.createElement('span'); n.className = 'mv1 n'; n.textContent = (i / 2 + 1) + '.'; ml.appendChild(n); }
-      const b = document.createElement('button'); b.className = 'mv1' + (G.view === i + 1 ? ' cur' : ''); b.textContent = s;
+      const b = document.createElement('button'); const mk = S.marks ? (G.marks[i] || '') : ''; b.className = 'mv1' + (G.view === i + 1 ? ' cur' : '') + (mk ? ' k-' + MK[mk] : ''); b.textContent = s + mk;
       b.onclick = () => jump(i + 1); ml.appendChild(b);
     });
     const cur = ml.querySelector('.cur') || ml.lastChild; if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -234,7 +240,7 @@
     const st = C.newState();
     G = {
       mode: o.mode, level: o.level || 3, human: o.human || 1, tc: o.tc || TCS[0],
-      states: [st], moves: [], sans: [], keys: [C.key(st)], view: 0, over: null,
+      states: [st], moves: [], sans: [], marks: [], keys: [C.key(st)], view: 0, over: null,
       sel: null, hint: null, flipped: o.mode === 'ai' ? o.human === -1 : false, thinking: false, token: 0
     };
     G.clock = { 1: G.tc.base * 1000, '-1': G.tc.base * 1000 }; G.last = Date.now();
@@ -245,7 +251,7 @@
   }
   function saveGame() {
     if (!G || G.over) { store.set('ferz.save', null); return; }
-    store.set('ferz.save', { mode: G.mode, level: G.level, human: G.human, tc: G.tc, flipped: G.flipped, clock: G.clock, moves: G.moves.map(m => [m.f, m.t, m.fl, m.pr]) });
+    store.set('ferz.save', { mode: G.mode, level: G.level, human: G.human, tc: G.tc, flipped: G.flipped, clock: G.clock, moves: G.moves.map(m => [m.f, m.t, m.fl, m.pr]), marks: G.marks });
   }
   function loadGame() {
     const sv = store.get('ferz.save', null); if (!sv) return false;
@@ -257,7 +263,7 @@
   function newGameQuiet(sv) {
     stopAI();
     G = {
-      mode: sv.mode, level: sv.level, human: sv.human, tc: sv.tc, states: [C.newState()], moves: [], sans: [], keys: [], view: 0, over: null,
+      mode: sv.mode, level: sv.level, human: sv.human, tc: sv.tc, states: [C.newState()], moves: [], sans: [], marks: (sv.marks || []).slice(), keys: [], view: 0, over: null,
       sel: null, hint: null, flipped: !!sv.flipped, thinking: false, token: 0, clock: sv.clock, last: Date.now()
     };
     G.keys.push(C.key(G.states[0]));
@@ -283,9 +289,10 @@
     tickClock();
     if (G.tc.base) G.clock[mover] += G.tc.inc * 1000;
     G.last = Date.now();
-    G.states.push(ns); G.moves.push(m); G.sans.push(san); G.keys.push(C.key(ns));
+    G.states.push(ns); G.moves.push(m); G.sans.push(san); G.marks.push(''); G.keys.push(C.key(ns));
     G.view = G.states.length - 1; G.sel = null; G.hint = null;
     G.legal = C.legalMoves(ns);
+    analyze(G, G.moves.length - 1, prev, m);
     animateMove(prev, m);
     const stt = C.status(ns, G.keys);
     // звуки
@@ -371,14 +378,39 @@
 
   /* ---------- компьютер ---------- */
   let worker = null, reqId = 0; const pending = new Map();
+  let anWorker = null;
+  function mkWorker(onFail) {
+    try {
+      const w = new Worker('ai-worker.js');
+      w.onmessage = e => { const cb = pending.get(e.data.id); if (cb) { pending.delete(e.data.id); cb(e.data); } };
+      w.onerror = onFail;
+      return w;
+    } catch (e) { return false; }
+  }
   function getWorker() {
     if (worker || worker === false) return worker;
-    try {
-      worker = new Worker('ai-worker.js');
-      worker.onmessage = e => { const cb = pending.get(e.data.id); if (cb) { pending.delete(e.data.id); cb(e.data); } };
-      worker.onerror = () => { worker = false; pending.forEach(cb => cb(null)); pending.clear(); };
-    } catch (e) { worker = false; }
+    worker = mkWorker(() => { worker = false; pending.forEach(cb => cb(null)); pending.clear(); });
     return worker;
+  }
+  function getAnWorker() {
+    if (anWorker || anWorker === false) return anWorker;
+    anWorker = mkWorker(() => { anWorker = false; });
+    return anWorker;
+  }
+  function askRate(state) {
+    return new Promise(res => {
+      const w = getAnWorker(), id = ++reqId;
+      if (w) { pending.set(id, d => res(d ? d.scores : null)); w.postMessage({ type: 'rate', id, state, ms: 800, depth: 4 }); }
+      else setTimeout(() => res(C.rate(state, 600, 3)), 60);
+    });
+  }
+  const MK = { '!!': 'bb', '!': 'g', '!?': 'i', '?!': 'd', '?': 'm', '??': 'bl' };
+  function analyze(g, idx, prev, m) {
+    askRate(prev).then(sc => {
+      if (G !== g || g.moves[idx] !== m) return;
+      g.marks[idx] = C.classify(prev, m, sc, idx);
+      paint(); paintMoves(); saveGame();
+    });
   }
   function askEngine(state, level, opts) {
     return new Promise(res => {
@@ -425,7 +457,12 @@
     else { icon = '🏆'; title = 'Победили ' + (stt.result === 'w' ? 'белые' : 'чёрные'); Snd.play('win'); }
     if (mine) { const st = store.get('ferz.stats', {}); const k = 'l' + G.level; st[k] = st[k] || { w: 0, d: 0, l: 0 }; st[k][mine]++; store.set('ferz.stats', st); }
     vib([60, 50, 60]);
-    $('ovIcon').textContent = icon; $('ovTitle').textContent = title; $('ovText').textContent = REASONS[stt.reason] + ' · ходов: ' + Math.ceil(G.moves.length / 2);
+    $('ovIcon').textContent = icon; $('ovTitle').textContent = title; let ex = '';
+    if (S.marks) {
+      const cnt = side => { const o = {}; G.marks.forEach((k, i) => { if (k && (i % 2 === 0) === (side === 1)) o[k] = (o[k] || 0) + 1; }); return ['!!', '!', '!?', '?!', '?', '??'].filter(k => o[k]).map(k => o[k] + '×' + k).join(' ') || '—'; };
+      ex = '\nБелые: ' + cnt(1) + '\nЧёрные: ' + cnt(-1);
+    }
+    $('ovText').textContent = REASONS[stt.reason] + ' · ходов: ' + Math.ceil(G.moves.length / 2) + ex;
     $('mOver').classList.add('on');
   }
   $('ovRe').onclick = () => newGame({ mode: G.mode, level: G.level, human: G.mode === 'ai' ? -G.human : 1, tc: G.tc });
@@ -445,7 +482,7 @@
     G.token++; G.thinking = false;
     let n = 1;
     if (G.mode === 'ai') { const turnAfter = (k) => G.states[G.states.length - 1 - k].t; while (n < G.states.length - 1 && turnAfter(n) !== G.human) n++; }
-    for (let i = 0; i < n; i++) { G.states.pop(); G.moves.pop(); G.sans.pop(); G.keys.pop(); }
+    for (let i = 0; i < n; i++) { G.states.pop(); G.moves.pop(); G.sans.pop(); G.marks.pop(); G.keys.pop(); }
     G.over = null; G.view = G.states.length - 1; G.sel = null; G.hint = null; G.legal = C.legalMoves(G.states[G.view]);
     $('mOver').classList.remove('on'); renderPieces(G.states[G.view]); refresh(); saveGame(); Snd.play('move'); maybeAI();
   };
@@ -518,7 +555,7 @@
     });
     document.querySelectorAll('[data-opt]').forEach(sw => {
       const k = sw.dataset.opt; sw.classList.toggle('on', !!S[k]);
-      sw.onclick = () => { S[k] = !S[k]; saveS(); applySettings(); sw.classList.toggle('on', !!S[k]); if (k === 'sound' && S.sound) Snd.play('move'); if (k === 'hints' && G) paint(); };
+      sw.onclick = () => { S[k] = !S[k]; saveS(); applySettings(); sw.classList.toggle('on', !!S[k]); if (k === 'sound' && S.sound) Snd.play('move'); if ((k === 'hints' || k === 'marks') && G) { paint(); paintMoves(); } };
     });
     $('vol').value = S.vol; $('vol').oninput = () => { S.vol = +$('vol').value; saveS(); applySettings(); };
     $('vol').onchange = () => Snd.play('capture');
