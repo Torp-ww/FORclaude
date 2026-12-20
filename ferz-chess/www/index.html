@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12161f">
+<title>Ферзь — шахматы</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <section id="home" class="screen on">
+    <div class="logo">
+      <svg viewBox="0 0 45 45"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe3a1"/><stop offset="1" stop-color="#e39a1d"/></linearGradient></defs>
+        <rect x="1" y="1" width="43" height="43" rx="11" fill="#1f2840"/>
+        <g fill="url(#lg)" stroke="#5b4210" stroke-width="1" stroke-linejoin="round"><circle cx="9.5" cy="14.5" r="2.2"/><circle cx="16" cy="10" r="2.2"/><circle cx="22.5" cy="8.5" r="2.2"/><circle cx="29" cy="10" r="2.2"/><circle cx="35.5" cy="14.5" r="2.2"/><path d="M9.5 16.5L13 25l3-13 3.5 13 3-15.5L26 25l3-13 3.5 13 3-8.5-3.6 16H13.1z"/><path d="M13 34h19l1.3 3.4H11.7zM11 38h23v2.5H11z"/></g></svg>
+      <h1>Ферзь</h1><p>Шахматы. Бесплатно и без рекламы</p>
+    </div>
+    <div class="menu">
+      <button class="big primary" id="bResume" style="display:none"><span class="ic">▶</span><span>Продолжить партию<small id="resInfo"></small></span></button>
+      <button class="big" id="bAI"><span class="ic">🤖</span><span>Играть с компьютером<small>5 уровней сложности</small></span></button>
+      <button class="big" id="bPVP"><span class="ic">👥</span><span>Игра вдвоём<small>На одном устройстве</small></span></button>
+      <button class="big" id="bStats"><span class="ic">📊</span><span>Статистика<small>Ваши победы и поражения</small></span></button>
+      <button class="big" id="bSet"><span class="ic">⚙️</span><span>Настройки<small>Доска, фигуры, звук</small></span></button>
+    </div>
+    <div class="foot">Ферзь · оригинальная бесплатная шахматная игра</div>
+  </section>
+
+  <section id="setup" class="screen">
+    <div class="top"><button class="ib" data-back>‹</button><h2 id="setupTitle">Новая партия</h2></div>
+    <div id="aiOpts">
+      <div class="sec">Уровень соперника</div>
+      <div class="lvl" id="lvl"></div>
+      <div class="desc" id="lvlDesc"></div>
+      <div class="sec">Ваш цвет</div>
+      <div class="chips" id="colors">
+        <button class="chip on" data-v="1">♔ Белые</button><button class="chip" data-v="-1">♚ Чёрные</button><button class="chip" data-v="0">🎲 Случайно</button>
+      </div>
+    </div>
+    <div class="sec">Контроль времени</div>
+    <div class="chips" id="tcs"></div>
+    <div class="start"><button class="big primary" id="bStart" style="justify-content:center">Начать партию</button></div>
+  </section>
+
+  <section id="game" class="screen">
+    <div class="gtop">
+      <button class="ib" id="gBack">‹</button>
+      <div class="t" id="gTitle"></div>
+      <button class="ib" id="gMenu">⋯</button>
+    </div>
+    <div class="pl" id="plTop"><div class="av" id="avTop"></div><div class="nm"><b id="nmTop"></b><div class="cap" id="capTop"></div></div><div class="clk" id="clkTop">0:00</div></div>
+    <div class="bw"><div id="board"><div id="pcs"></div></div></div>
+    <div class="think" id="think"></div>
+    <div class="pl" id="plBot"><div class="av" id="avBot"></div><div class="nm"><b id="nmBot"></b><div class="cap" id="capBot"></div></div><div class="clk" id="clkBot">0:00</div></div>
+    <div class="mlist" id="mlist"></div>
+    <div class="tool">
+      <button id="tHint"><b>💡</b>Подсказка</button>
+      <button id="tUndo"><b>↶</b>Отмена</button>
+      <button id="tPrev"><b>◀</b>Назад</button>
+      <button id="tNext"><b>▶</b>Вперёд</button>
+      <button id="tFlip"><b>⇅</b>Повернуть</button>
+    </div>
+  </section>
+
+  <section id="stats" class="screen">
+    <div class="top"><button class="ib" data-back>‹</button><h2>Статистика</h2></div>
+    <div id="statBody"></div>
+  </section>
+
+  <section id="settings" class="screen">
+    <div class="top"><button class="ib" data-back>‹</button><h2>Настройки</h2></div>
+    <div class="sec">Доска</div>
+    <div class="themes" id="themes"></div>
+    <div class="sec">Фигуры</div>
+    <div class="pset" id="psets"></div>
+    <div class="sec">Игра</div>
+    <div class="row"><span>Подсвечивать ходы</span><button class="sw" data-opt="hints"></button></div>
+    <div class="row"><span>Буквы и цифры на доске</span><button class="sw" data-opt="coords"></button></div>
+    <div class="row"><span>Пешка всегда в ферзя</span><button class="sw" data-opt="autoq"></button></div>
+    <div class="row"><span>Поворот доски в игре вдвоём</span><button class="sw" data-opt="autoflip"></button></div>
+    <div class="sec">Звук</div>
+    <div class="row"><span>Звуки</span><button class="sw" data-opt="sound"></button></div>
+    <div class="row"><span>Громкость</span><input type="range" id="vol" min="0" max="100"></div>
+    <div class="row"><span>Вибрация</span><button class="sw" data-opt="vib"></button></div>
+  </section>
+</div>
+
+<div class="modal" id="mPromo"><div class="box"><h2>Превращение</h2><p>Выберите фигуру</p><div class="promo" id="promoBtns"></div></div></div>
+<div class="modal" id="mOver"><div class="box"><div class="res" id="ovIcon"></div><h2 id="ovTitle"></h2><p id="ovText"></p>
+  <button class="b p" id="ovRe">Реванш</button><button class="b" id="ovNew">Новая партия</button><button class="b" id="ovReview">Просмотреть партию</button></div></div>
+<div class="modal" id="mMenu"><div class="box"><h2>Меню партии</h2><p id="menuInfo"></p>
+  <button class="b" id="mDraw">Предложить ничью</button><button class="b" id="mRes">Сдаться</button><button class="b" id="mNew">Новая партия</button><button class="b p" id="mClose">Продолжить</button></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="engine.js"></script>
+<script src="pieces.js"></script>
+<script src="audio.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

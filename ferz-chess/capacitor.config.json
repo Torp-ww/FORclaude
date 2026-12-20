@@ -1,0 +1,7 @@
+{
+  "appId": "com.torpww.ferzchess",
+  "appName": "Ферзь",
+  "webDir": "www",
+  "backgroundColor": "#12161f",
+  "server": { "androidScheme": "https" }
+}
