@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 20
       - name: Проверка всех 60000 уровней
-        run: node carjam/test/levels.test.js
+        run: node carjam/test/levels.test.js && node carjam/test/league.test.js
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

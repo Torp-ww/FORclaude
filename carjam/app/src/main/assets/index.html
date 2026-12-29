@@ -6,67 +6,108 @@
 <title>Разъезд</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
-  html, body { height: 100%; overflow: hidden; background: #2c3550; color: #fff; font-family: sans-serif; }
+  html, body { height: 100%; overflow: hidden; color: #fff; font-family: sans-serif; background: #3f9ae8; }
+  body { background: linear-gradient(#6cc4ff, #3f8fe0 55%, #3566c4); }
+  h1, h2, .big { text-shadow: 0 2px 0 rgba(20,40,90,.55); }
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   .screen.on { display: flex; }
-  button { font: inherit; font-size: 13px; font-weight: 700; color: #fff; border: 0; border-radius: 10px; background: #4b5a85; box-shadow: 0 3px 0 #1c2338; padding: 8px; }
-  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #1c2338; }
-  button.go { background: #35b86b; box-shadow: 0 3px 0 #1f7a45; }
-  button:disabled { opacity: .4; }
+  .screen.tab { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  button { font: inherit; font-size: 13px; font-weight: 800; color: #fff; border: 0; border-radius: 12px; padding: 8px;
+    background: linear-gradient(#69a8ff, #3f7be0); box-shadow: 0 4px 0 #2a559f, inset 0 2px 0 rgba(255,255,255,.35); text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a559f; }
+  button.go { background: linear-gradient(#7ee86a, #35b83f); box-shadow: 0 4px 0 #23802c, inset 0 2px 0 rgba(255,255,255,.4); }
+  button.orange { background: linear-gradient(#ffc44d, #f58a1f); box-shadow: 0 4px 0 #b65d0c, inset 0 2px 0 rgba(255,255,255,.4); }
+  button:disabled { opacity: .45; }
+
+  /* главная */
+  .chips { display: flex; gap: 8px; padding: 8px 10px 0; }
+  .chip { flex: 1; background: rgba(20,45,100,.45); border-radius: 20px; padding: 5px 10px; font-size: 12px; font-weight: 800; text-align: center; white-space: nowrap; }
+  #menu h1 { text-align: center; font-size: 40px; letter-spacing: 1px; color: #ffe04a; margin-top: 10px; -webkit-text-stroke: 1px #9a5b00; }
+  #sub { text-align: center; font-size: 11px; font-weight: 700; opacity: .95; }
+  #scene { flex: 1; width: 100%; min-height: 0; display: block; }
+  .cards { display: flex; gap: 10px; padding: 0 14px 10px; }
+  .cards button { flex: 1; min-height: 52px; font-size: 12px; line-height: 1.3; }
+  .cards small { display: block; font-size: 10px; font-weight: 700; opacity: .9; }
+  #play { margin: 0 40px 12px; font-size: 24px; padding: 10px; border-radius: 18px; }
+  #play small { display: block; font-size: 12px; }
+  #updBanner { margin: 0 14px 10px; display: none; }
+
+  /* нижние вкладки */
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; background: #23407e; border-top: 3px solid #5f8fe0; padding: 0 2px env(safe-area-inset-bottom); z-index: 3; }
+  #nav button { flex: 1; height: 56px; background: none; box-shadow: none; border-radius: 0; font-size: 10px; padding: 4px 0; opacity: .75; }
+  #nav button b { display: block; font-size: 22px; line-height: 1.2; }
+  #nav button.on { opacity: 1; height: 66px; background: linear-gradient(#69a8ff, #3f7be0); border-radius: 14px 14px 0 0; }
+  #nav button.on b { font-size: 28px; }
+
+  /* игра */
   .top { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; }
   .top .mid { flex: 1; text-align: center; line-height: 1.1; }
-  .top h2 { font-size: 14px; font-weight: 700; }
+  .top h2 { font-size: 15px; }
   .top button { width: 36px; height: 32px; padding: 0; font-size: 16px; }
-  #menu { justify-content: center; align-items: center; gap: 10px; }
-  #menu h1 { font-size: 40px; letter-spacing: 1px; color: #ffd23f; text-shadow: 0 4px 0 #1c2338; }
-  #menu p { opacity: .75; font-size: 12px; margin-bottom: 6px; }
-  #menu > button { width: 220px; font-size: 16px; padding: 11px; }
-  #menu .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 220px; }
-  #menu .row button { font-size: 12px; padding: 8px 2px; }
   #field { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; }
-  #info { text-align: center; font-size: 12px; opacity: .85; min-height: 16px; padding: 0 10px; }
-  #hearts { font-size: 20px; line-height: 22px; letter-spacing: 3px; }
-  #hearts .on { color: #ff4d5e; text-shadow: 0 1px 0 #7a1423; }
-  #hearts .off { color: #7d86a3; }
+  #info { text-align: center; font-size: 12px; font-weight: 700; min-height: 16px; padding: 0 10px; }
+  #hearts { font-size: 21px; line-height: 23px; letter-spacing: 3px; }
+  #hearts .on { color: #ff3f57; text-shadow: 0 2px 0 #8d1024; }
+  #hearts .off { color: #cfe0ff; }
   #hearts .pop { animation: pop .5s; display: inline-block; }
-  @keyframes pop { 0% { transform: scale(1.7); color: #fff; } 100% { transform: scale(1); } }
-  .bar { display: flex; gap: 5px; padding: 6px 8px 8px; }
-  .bar button { flex: 1; font-size: 9px; padding: 4px 0; border-radius: 9px; }
-  .bar b { display: block; font-size: 16px; line-height: 1.25; }
-  .bar button.sel { background: #e0563f; }
-  #win { position: fixed; inset: 0; background: rgba(15,20,35,.75); display: none; align-items: center; justify-content: center; z-index: 5; }
-  #win.on { display: flex; }
-  #win div { background: #3a466b; border-radius: 18px; padding: 20px; width: 250px; text-align: center; display: flex; flex-direction: column; gap: 9px; }
-  #win h2 { font-size: 18px; }
-  #win button { font-size: 14px; padding: 10px; }
-  #stars { font-size: 36px; color: #ffd23f; }
+  @keyframes pop { 0% { transform: scale(1.8); color: #fff; } 100% { transform: scale(1); } }
+  .bar { display: flex; gap: 6px; padding: 6px 8px 10px; }
+  .bar button { flex: 1; font-size: 9px; padding: 4px 0; }
+  .bar b { display: block; font-size: 17px; line-height: 1.25; }
+  .bar button.sel { background: linear-gradient(#ff8a6a, #e0452f); box-shadow: 0 4px 0 #97271a; }
+
+  /* окна */
+  .modal { position: fixed; inset: 0; background: rgba(10,22,55,.65); display: none; align-items: center; justify-content: center; z-index: 5; }
+  .modal.on { display: flex; }
+  .panel { background: linear-gradient(#5d9cf5, #3766c2); border: 4px solid #fff; border-radius: 22px; padding: 16px; width: 264px; text-align: center; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 0 rgba(0,0,0,.25); }
+  .panel h2 { font-size: 19px; }
+  .panel p { font-size: 13px; font-weight: 700; }
+  .panel button { font-size: 14px; padding: 10px; }
+  #stars { font-size: 40px; color: #ffe04a; text-shadow: 0 3px 0 #b07400; }
+  #winCups { font-size: 14px; font-weight: 800; color: #ffe04a; }
+
+  /* уровни */
+  .head { text-align: center; padding: 10px 10px 6px; }
+  .head h2 { font-size: 20px; }
+  .head small { font-size: 11px; font-weight: 700; }
   .jump { display: flex; gap: 6px; padding: 2px 10px 8px; }
-  .jump input { flex: 1; min-width: 0; font-size: 15px; padding: 7px; border-radius: 9px; border: 0; }
-  #grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 2px 10px 10px; align-content: start; }
-  #grid button { padding: 9px 0; font-size: 12px; }
-  #grid button.done { background: #35b86b; box-shadow: 0 3px 0 #1f7a45; }
-  #grid button.cur { outline: 2px solid #ffd23f; }
-  #skins { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 8px 10px; align-content: start; }
-  #skins button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; padding: 6px 2px; }
-  #skins button.cur { outline: 2px solid #ffd23f; }
+  .jump input { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; padding: 7px 10px; border-radius: 12px; border: 0; }
+  #grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; padding: 4px 12px 12px; align-content: start; }
+  #grid button { padding: 12px 0; font-size: 13px; }
+  #grid button.done { background: linear-gradient(#7ee86a, #35b83f); box-shadow: 0 4px 0 #23802c; }
+  #grid button.cur { background: linear-gradient(#ffc44d, #f58a1f); box-shadow: 0 4px 0 #b65d0c; }
+  #levels .bar button { padding: 9px 0; font-size: 12px; }
+
+  /* гараж */
+  #skins { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 12px 14px; align-content: start; }
+  #skins button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; padding: 8px 2px; }
+  #skins button.cur { background: linear-gradient(#ffc44d, #f58a1f); box-shadow: 0 4px 0 #b65d0c; }
+
+  /* лига */
+  #lgTiers { display: flex; justify-content: center; gap: 6px; padding: 0 8px 8px; }
+  #lgTiers span { flex: 1; max-width: 62px; font-size: 9px; font-weight: 800; text-align: center; opacity: .55; }
+  #lgTiers span b { display: block; margin: 0 auto 2px; width: 26px; height: 30px; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); }
+  #lgTiers span.on { opacity: 1; }
+  #lgTiers span.on b { width: 36px; height: 42px; }
+  #lgList { flex: 1; overflow-y: auto; padding: 0 10px 6px; }
+  .row { display: flex; align-items: center; gap: 8px; background: #eef4ff; color: #1f3566; border-radius: 12px; padding: 7px 10px; margin-bottom: 5px; font-size: 13px; font-weight: 800; }
+  .row i { font-style: normal; width: 24px; text-align: center; }
+  .row span { flex: 1; }
+  .row.up { background: #d9f8d2; }
+  .row.down { background: #ffdcd8; }
+  .row.me { background: linear-gradient(#ffe57a, #ffc531); outline: 3px solid #fff; outline-offset: -1px; }
+  .note { font-size: 10px; font-weight: 700; text-align: center; padding: 4px 12px 6px; }
 </style>
 </head>
 <body>
-<section id="menu" class="screen on">
+<section id="menu" class="screen tab on">
+  <div class="chips"><div class="chip" id="chipLeague"></div><div class="chip" id="chipStreak"></div><div class="chip" id="chipDone"></div></div>
   <h1>РАЗЪЕЗД</h1>
-  <p>60 000 уровней · всё бесплатно · без рекламы</p>
-  <button class="go" id="play">Играть</button>
-  <button id="daily">Испытание дня</button>
-  <button id="toLevels">Все уровни</button>
-  <button id="toGarage">Гараж</button>
-  <div class="row">
-    <button id="sound"></button>
-    <button id="music"></button>
-    <button id="vibro"></button>
-    <button id="hard"></button>
-  </div>
-  <button id="upd" style="display:none"></button>
-  <small id="updInfo" style="opacity:.7;min-height:14px;font-size:11px"></small>
+  <div id="sub">60 000 уровней · всё бесплатно · без рекламы</div>
+  <canvas id="scene"></canvas>
+  <button class="go" id="updBanner"></button>
+  <div class="cards"><button class="orange" id="daily"></button><button id="toLeague"></button></div>
+  <button class="go big" id="play"></button>
 </section>
 
 <section id="game" class="screen">
@@ -77,35 +118,66 @@
     <button id="prev"><b>⏮</b>Назад</button>
     <button id="hint"><b>💡</b>Подсказка</button>
     <button id="undo"><b>↶</b>Отмена</button>
-    <button id="tow"><b>🏗</b>Эвакуатор</button>
-    <button id="siren"><b>🚨</b>Сирена</button>
+    <button id="tow" class="orange"><b>🏗</b>Эвакуатор</button>
+    <button id="siren" class="orange"><b>🚨</b>Сирена</button>
     <button id="next"><b>⏭</b>Дальше</button>
   </div>
 </section>
 
-<section id="levels" class="screen">
-  <div class="top"><button data-back>←</button><div class="mid"><h2 id="range"></h2></div><span style="width:36px"></span></div>
+<section id="levels" class="screen tab">
+  <div class="head"><h2 id="range"></h2></div>
   <div class="jump"><input id="num" type="number" inputmode="numeric" min="1" max="60000" placeholder="Номер уровня 1–60000"><button class="go" id="jump">Перейти</button></div>
   <div id="grid"></div>
   <div class="bar">
-    <button data-page="-1000"><b>−1000</b></button><button data-page="-50"><b>−50</b></button>
-    <button data-page="50"><b>+50</b></button><button data-page="1000"><b>+1000</b></button>
+    <button data-page="-1000">−1000</button><button data-page="-50">−50</button>
+    <button data-page="50">+50</button><button data-page="1000">+1000</button>
   </div>
 </section>
 
-<section id="garage" class="screen">
-  <div class="top"><button data-back>←</button><div class="mid"><h2>Гараж: всё открыто</h2></div><span style="width:36px"></span></div>
+<section id="garage" class="screen tab">
+  <div class="head"><h2>Гараж</h2><small>Все машины открыты</small></div>
   <div id="skins"></div>
 </section>
 
-<div id="win"><div>
-  <h2 id="winTitle"></h2><div id="stars"></div><p id="winText"></p>
+<section id="league" class="screen tab">
+  <div class="head"><h2 id="lgName"></h2><small id="lgTime"></small></div>
+  <div id="lgTiers"></div>
+  <div id="lgList"></div>
+  <div class="note">Соперники — боты на вашем телефоне. 5 лучших идут выше, 5 последних — ниже.<br>Уровень приносит кубки один раз в неделю, после эвакуатора — только 5.</div>
+</section>
+
+<nav id="nav">
+  <button data-tab="levels"><b>🗺️</b>Уровни</button>
+  <button data-tab="garage"><b>🚗</b>Гараж</button>
+  <button data-tab="menu" class="on"><b>🏠</b>Главная</button>
+  <button data-tab="league"><b>🏆</b>Лига</button>
+  <button data-tab="settings"><b>⚙️</b>Настройки</button>
+</nav>
+
+<div id="win" class="modal"><div class="panel">
+  <h2 id="winTitle"></h2><div id="stars"></div><p id="winText"></p><div id="winCups"></div>
   <button class="go" id="winNext">Следующий уровень</button>
   <button id="winAgain">Заново</button>
-  <button id="winLevels">Все уровни</button>
+  <button id="winMenu">В меню</button>
+</div></div>
+
+<div id="settings" class="modal"><div class="panel">
+  <h2>Настройки</h2>
+  <button id="sound"></button>
+  <button id="music"></button>
+  <button id="vibro"></button>
+  <button id="hard"></button>
+  <button class="orange" id="upd" style="display:none"></button>
+  <p id="updInfo"></p>
+  <button class="go" id="closeSettings">Готово</button>
+</div></div>
+
+<div id="news" class="modal"><div class="panel">
+  <h2>Итоги недели</h2><p id="newsText"></p><button class="go" id="newsOk">Отлично</button>
 </div></div>
 
 <script src="levels.js"></script>
+<script src="league.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

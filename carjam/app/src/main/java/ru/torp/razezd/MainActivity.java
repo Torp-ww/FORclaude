@@ -26,7 +26,7 @@ import java.net.URL;
 import java.util.Scanner;
 
 public class MainActivity extends Activity {
-    private static final String RELEASES = "https://api.github.com/repos/Torp-ww/FORclaude/releases?per_page=40";
+    private static final String RELEASES = "https://api.github.com/repos/Torp-ww/FORclaude/releases?per_page=100";
     private WebView web;
     private int newVer = 0;
     private String newUrl;

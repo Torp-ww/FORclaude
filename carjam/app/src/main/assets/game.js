@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var L = window.Levels, $ = function (id) { return document.getElementById(id); };
+  var L = window.Levels, G = window.League, $ = function (id) { return document.getElementById(id); };
   var canvas = $('field'), ctx = canvas.getContext('2d');
   var M = 0.55; // поля вокруг карты, в клетках
   var HEARTS = 3; // сердец на уровень: 3, в сложном режиме 2
@@ -228,7 +228,7 @@
       cn.until = start + timeFor(Math.max(0, (c.len - 1) / 2 + 1 + idx - c.len / 2 + 0.3), 'mixer') * 1000;
       setTimeout(sfx.cone, Math.max(0, cn.until - start));
     });
-    history.push({ car: c, cones: removed });
+    history.push({ car: c, cones: removed, tow: byTow });
     hinted = null;
     moving.push({ car: c, start: start, tow: byTow });
     if (byTow) sfx.tow();
@@ -239,20 +239,23 @@
     info();
     if (!left()) {
       var n = level.n, stars = Math.max(1, 3 - (HEARTS - hearts));
+      var towed = history.some(function (e) { return e.tow; });
+      save.done[n] = Math.max(stars, save.done[n] || 0);
+      if (daily) finishDaily();
+      checkWeek();
+      var gain = G.award(save.league, daily ? 'd' + today() : String(n), G.points(stars, level.hardMode, daily, towed));
+      store();
       confetti();
-      winTimer = setTimeout(function () {
-        save.done[n] = Math.max(stars, save.done[n] || 0); store();
-        if (daily) finishDaily();
-        endDialog(true, stars);
-      }, 1100);
+      winTimer = setTimeout(function () { endDialog(true, stars, gain); }, 1100);
     }
   }
 
-  function endDialog(win, h) {
+  function endDialog(win, h, gain) {
     var n = level.n;
     $('winTitle').textContent = win ? (daily ? 'Испытание пройдено!' : 'Уровень ' + n + ' пройден!') : 'Сердца закончились';
     $('stars').textContent = win ? '★★★'.slice(0, h) + '☆☆☆'.slice(0, 3 - h) : '♡♡♡';
     $('winText').textContent = win ? (daily ? 'Серия дней подряд: ' + streak() + (h === 3 ? ' · без ошибок' : '') : h === 3 ? 'Идеально, ни одной ошибки' : 'Ошибок: ' + (3 - h)) : 'Попробуйте ещё раз — бесплатно и без ограничений';
+    $('winCups').textContent = !win ? '' : (gain ? '+' + gain + ' 🏆' : 'Кубки за этот уровень уже получены') + ' · в лиге ' + G.place(save.league, G.weekFrac(Date.now())) + ' место';
     $('winNext').style.display = win && !daily && n < L.TOTAL ? '' : 'none';
     $('win').classList.add('on');
     if (win) sfx.win(); else sfx.lose();
@@ -343,37 +346,36 @@
     return gr;
   }
 
-  // машина носом вверх, центр в (0,0), единица — клетка
-  function drawCar(g, len, color, deco, withArrow, now) {
-    var w = 0.8, h = len - 0.14, x = -w / 2, y = -h / 2, i;
+  // машина носом вверх, центр в (0,0), единица — клетка.
+  // lift — на сколько (в координатах машины) приподнята крыша, чтобы получился объём
+  function drawCar(g, len, color, deco, withArrow, now, lift) {
+    var w = 0.8, h = len - 0.14, x = -w / 2, y = -h / 2, i, lx = lift ? lift[0] : 0, ly = lift ? lift[1] : 0;
     wheels(g, x, w, y, h);
-    rr(g, x - 0.05, y + 0.2, 0.07, 0.1, 0.03, shade(color, -0.3));          // зеркала
-    rr(g, x + w - 0.02, y + 0.2, 0.07, 0.1, 0.03, shade(color, -0.3));
-    rr(g, x, y, w, h, 0.25, grad(g, x, 0, x + w, 0, [[0, shade(color, -0.32)], [0.22, shade(color, 0.2)], [0.6, color], [1, shade(color, -0.4)]]));
-    rr(g, x + 0.06, y + 0.05, 0.1, h - 0.3, 0.05, 'rgba(255,255,255,.16)');   // блик по борту
+    rr(g, x - 0.06, y + 0.38, 0.09, 0.11, 0.04, shade(color, -0.2));          // зеркала
+    rr(g, x + w - 0.03, y + 0.38, 0.09, 0.11, 0.04, shade(color, -0.2));
+    rr(g, x, y, w, h, 0.27, grad(g, x, 0, x + w, 0, [[0, shade(color, -0.18)], [0.2, shade(color, 0.3)], [0.65, color], [1, shade(color, -0.22)]]));
+    rr(g, x + 0.12, y + 0.1, w - 0.24, 0.22, 0.1, 'rgba(255,255,255,.22)');    // блик на капоте
     lamps(g, x, w, y, h);
-    var wy = y + (len === 3 ? 0.34 : 0.4);
-    rr(g, x + 0.08, wy, w - 0.16, 0.32, 0.1, grad(g, 0, wy, 0, wy + 0.32, [[0, '#33415f'], [1, '#18203a']]));   // лобовое стекло
-    rr(g, x + 0.15, wy + 0.04, 0.2, 0.06, 0.03, 'rgba(200,230,255,.55)');
-    rr(g, x + 0.11, y + h - 0.42, w - 0.22, 0.22, 0.08, grad(g, 0, y + h - 0.42, 0, y + h - 0.2, [[0, '#18203a'], [1, '#2c3a5a']]));
-    var ry = wy + 0.36, rh = y + h - 0.46 - ry;
-    rr(g, x + 0.07, ry, w - 0.14, rh, 0.1, grad(g, x, 0, x + w, 0, [[0, 'rgba(255,255,255,.1)'], [0.5, 'rgba(255,255,255,.3)'], [1, 'rgba(0,0,0,.1)']]));
-    g.strokeStyle = 'rgba(0,0,0,.14)'; g.lineWidth = 0.02;
-    g.beginPath(); g.moveTo(x + 0.04, ry + rh / 2); g.lineTo(x + w - 0.04, ry + rh / 2); g.stroke(); // шов дверей
-    if (deco === 'stripes') { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-0.12, y + 0.08, 0.07, h - 0.16); g.fillRect(0.05, y + 0.08, 0.07, h - 0.16); }
-    if (deco === 'taxi') { for (i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#111' : '#fff'; g.fillRect(x + 0.09 + i * 0.1, ry + rh / 2 - 0.05, 0.1, 0.09); } rr(g, -0.12, ry - 0.1, 0.24, 0.1, 0.03, '#fff7c2'); }
-    if (deco === 'police') { g.fillStyle = '#e5484d'; g.fillRect(-0.25, ry - 0.06, 0.25, 0.1); g.fillStyle = '#3b82f6'; g.fillRect(0, ry - 0.06, 0.25, 0.1); }
-    if (deco === 'hazard') { g.fillStyle = '#e8590c'; for (i = 0; i < 4; i++) g.fillRect(x + 0.08 + i * 0.17, y + h - 0.2, 0.09, 0.09); }
+    var c0 = y + (len === 3 ? 0.36 : 0.42), c1 = y + h - 0.2;
+    rr(g, x + 0.06, c0, w - 0.12, c1 - c0, 0.18, '#1d2a4a');                   // стёкла вокруг кабины
+    rr(g, x + 0.14, c0 + 0.05, 0.24, 0.07, 0.03, 'rgba(190,230,255,.7)');
+    g.save(); g.translate(lx, ly);
+    var ry = c0 + 0.27, rh = c1 - 0.17 - ry;
+    rr(g, x + 0.08, ry, w - 0.16, rh, 0.15, grad(g, x, 0, x + w, 0, [[0, shade(color, 0.05)], [0.35, shade(color, 0.42)], [1, shade(color, -0.05)]]));
+    rr(g, x + 0.13, ry + 0.05, w - 0.26, 0.07, 0.04, 'rgba(255,255,255,.45)');
+    if (deco === 'stripes') { g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(-0.13, ry, 0.08, rh); g.fillRect(0.05, ry, 0.08, rh); }
+    if (deco === 'taxi') { for (i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#111' : '#fff'; g.fillRect(x + 0.1 + i * 0.1, ry + rh - 0.14, 0.1, 0.09); } rr(g, -0.13, ry + 0.02, 0.26, 0.11, 0.04, '#fff7c2'); }
+    if (deco === 'police') { g.fillStyle = '#e5484d'; g.fillRect(-0.26, ry + 0.03, 0.26, 0.11); g.fillStyle = '#3b82f6'; g.fillRect(0, ry + 0.03, 0.26, 0.11); }
+    if (deco === 'hazard') { g.fillStyle = '#e8590c'; for (i = 0; i < 4; i++) g.fillRect(x + 0.11 + i * 0.16, ry + rh - 0.12, 0.09, 0.09); }
     if (deco === 'amb') {
-      rr(g, x, y + h * 0.55, w, 0.14, 0.02, '#e5484d');
       var f = Math.floor(now / 250) % 2;
-      rr(g, x + 0.08, ry - 0.02, 0.3, 0.12, 0.04, f ? '#e5484d' : '#3b82f6');
-      rr(g, x + w / 2 + 0.02, ry - 0.02, 0.3, 0.12, 0.04, f ? '#3b82f6' : '#e5484d');
-      dot(g, x + 0.2, ry + 0.04, 0.34, f ? 'rgba(229,72,77,.28)' : 'rgba(59,130,246,0)');
-      dot(g, x + w - 0.2, ry + 0.04, 0.34, f ? 'rgba(59,130,246,0)' : 'rgba(229,72,77,.28)');
-      g.fillStyle = '#e5484d'; g.fillRect(-0.05, y + h - 0.37, 0.1, 0.28); g.fillRect(-0.14, y + h - 0.28, 0.28, 0.1);
+      rr(g, x + 0.09, ry + 0.02, 0.3, 0.13, 0.05, f ? '#ff3347' : '#3b82f6');
+      rr(g, 0.01, ry + 0.02, 0.3, 0.13, 0.05, f ? '#3b82f6' : '#ff3347');
+      dot(g, f ? -0.2 : 0.2, ry + 0.08, 0.36, f ? 'rgba(255,51,71,.25)' : 'rgba(59,130,246,.25)');
+      g.fillStyle = '#e5484d'; g.fillRect(-0.05, ry + rh - 0.27, 0.1, 0.24); g.fillRect(-0.12, ry + rh - 0.2, 0.24, 0.1);
     }
     if (withArrow) arrow(g, ry + rh / 2 + 0.02, withArrow);
+    g.restore();
   }
 
   function drawMixer(g, withArrow, now) {
@@ -393,24 +395,32 @@
     if (withArrow) arrow(g, y + 1.6, withArrow);
   }
 
-  function drawVeh(g, c, color, deco, withArrow, now) {
+  function drawVeh(g, c, color, deco, withArrow, now, lift) {
     if (c.type === 'mixer') drawMixer(g, withArrow, now);
-    else if (c.type === 'amb') drawCar(g, c.len, '#f5f7fb', 'amb', withArrow, now);
-    else drawCar(g, c.len, color, deco, withArrow, now);
+    else if (c.type === 'amb') drawCar(g, c.len, '#f2f5fb', 'amb', withArrow, now, lift);
+    else drawCar(g, c.len, color, deco, withArrow, now, lift);
   }
 
+  // объём: тень, боковины (силуэт несколькими слоями) и верх
   function place(p, c, now) {
-    var skin = SKINS[save.skin] || SKINS[0];
+    var skin = SKINS[save.skin] || SKINS[0], a = p[2], len = c.len;
+    var side = c.type === 'mixer' ? '#b9bfcc' : c.type === 'amb' ? '#c3cad8' : skin.colors[c.color];
     ctx.save();
-    ctx.translate(p[0] + 0.07, p[1] + 0.1); ctx.rotate(p[2]);
-    rr(ctx, -0.44, -c.len / 2 + 0.04, 0.88, c.len - 0.08, 0.28, 'rgba(0,0,0,.14)');
-    rr(ctx, -0.38, -c.len / 2 + 0.1, 0.76, c.len - 0.2, 0.22, 'rgba(0,0,0,.2)');
+    ctx.translate(p[0] + 0.09, p[1] + 0.17); ctx.rotate(a);
+    rr(ctx, -0.45, -len / 2 + 0.03, 0.9, len - 0.06, 0.3, 'rgba(20,30,60,.16)');
+    rr(ctx, -0.39, -len / 2 + 0.09, 0.78, len - 0.18, 0.25, 'rgba(20,30,60,.2)');
     ctx.restore();
+    for (var i = 0; i < 4; i++) {
+      ctx.save(); ctx.translate(p[0], p[1] + 0.09 - i * 0.035); ctx.rotate(a);
+      if (i === 0) wheels(ctx, -0.4, 0.8, -(len - 0.14) / 2, len - 0.14);
+      rr(ctx, -0.4, -(len - 0.14) / 2, 0.8, len - 0.14, 0.27, shade(side, -0.5 + i * 0.05));
+      ctx.restore();
+    }
     ctx.save();
-    ctx.translate(p[0], p[1]); ctx.rotate(p[2]);
-    drawVeh(ctx, c, skin.colors[c.color], skin.deco, c.turns, now);
-    if (c === hinted && now % 600 < 360) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 0.12; ctx.strokeRect(-0.46, -c.len / 2, 0.92, c.len); }
-    if (c.flash && now > c.flash && now < c.flash + 350) rr(ctx, -0.39, -c.len / 2 + 0.08, 0.78, c.len - 0.16, 0.22, 'rgba(255,40,40,.55)');
+    ctx.translate(p[0], p[1] - 0.06); ctx.rotate(a);
+    drawVeh(ctx, c, skin.colors[c.color], skin.deco, c.turns, now, [-0.1 * Math.sin(a), -0.1 * Math.cos(a)]);
+    if (c === hinted && now % 600 < 360) { ctx.strokeStyle = '#fff23f'; ctx.lineWidth = 0.13; ctx.strokeRect(-0.46, -len / 2, 0.92, len); }
+    if (c.flash && now > c.flash && now < c.flash + 350) rr(ctx, -0.4, -len / 2 + 0.07, 0.8, len - 0.14, 0.27, 'rgba(255,40,40,.55)');
     ctx.restore();
   }
 
@@ -435,23 +445,36 @@
     ctx.globalAlpha = 1;
   }
 
+  function oval(x, y, rx, ry, fill) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fillStyle = fill; ctx.fill(); }
   function drawTree(x, y, v) {
-    var cx = x + 0.5, cy = y + 0.5, r = 0.3 + v * 0.07;
-    dot(ctx, cx + 0.08, cy + 0.11, r, 'rgba(0,0,0,.22)');
-    var g = ctx.createRadialGradient(cx - 0.1, cy - 0.1, 0.02, cx, cy, r);
-    g.addColorStop(0, v > 0.5 ? '#6ac46b' : '#58b95f'); g.addColorStop(1, '#236a2f');
+    var cx = x + 0.5, cy = y + 0.42, r = 0.27 + v * 0.06;
+    oval(cx + 0.08, y + 0.78, r, r * 0.5, 'rgba(20,50,20,.28)');
+    rr(ctx, cx - 0.06, cy + 0.08, 0.12, 0.28, 0.03, '#8a5a34');
+    var g = ctx.createRadialGradient(cx - 0.11, cy - 0.13, 0.02, cx, cy, r);
+    g.addColorStop(0, v > 0.5 ? '#a6ec6a' : '#8ee37a'); g.addColorStop(1, v > 0.5 ? '#2f9440' : '#237f4a');
     dot(ctx, cx, cy, r, g);
-    dot(ctx, cx - 0.1, cy - 0.1, 0.09, 'rgba(255,255,255,.14)');
-    dot(ctx, cx + 0.12, cy + 0.08, 0.07, 'rgba(0,0,0,.12)');
+    dot(ctx, cx - 0.1, cy - 0.11, 0.07, 'rgba(255,255,255,.28)');
   }
   function drawHouse(x, y, v) {
-    var roofs = ['#c8553d', '#4a6fa5', '#8d6a9f', '#d29a45'], c = roofs[Math.floor(v * 4)];
-    rr(ctx, x + 0.17, y + 0.2, 0.76, 0.72, 0.06, 'rgba(0,0,0,.22)');
-    rr(ctx, x + 0.12, y + 0.14, 0.76, 0.72, 0.06, '#efe7d6');
-    rr(ctx, x + 0.08, y + 0.1, 0.43, 0.76, 0.05, shade(c, 0.14));
-    rr(ctx, x + 0.49, y + 0.1, 0.43, 0.76, 0.05, shade(c, -0.18));
-    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x + 0.49, y + 0.1, 0.025, 0.76);
-    rr(ctx, x + 0.68, y + 0.2, 0.1, 0.1, 0.02, '#8a5a44');
+    var roofs = ['#f2604a', '#3f86e8', '#a66be0', '#f5a623'], c = roofs[Math.floor(v * 4)];
+    rr(ctx, x + 0.18, y + 0.36, 0.76, 0.6, 0.07, 'rgba(20,50,20,.25)');
+    rr(ctx, x + 0.13, y + 0.45, 0.74, 0.46, 0.05, '#fff1d6');                 // стена
+    ctx.fillStyle = '#e3cfa8'; ctx.fillRect(x + 0.13, y + 0.83, 0.74, 0.08);
+    rr(ctx, x + 0.22, y + 0.69, 0.13, 0.12, 0.02, '#6fc3ff');                 // окна и дверь
+    rr(ctx, x + 0.65, y + 0.69, 0.13, 0.12, 0.02, '#6fc3ff');
+    rr(ctx, x + 0.44, y + 0.67, 0.13, 0.24, 0.03, '#9a6139');
+    rr(ctx, x + 0.08, y + 0.08, 0.84, 0.58, 0.08, shade(c, -0.3));             // свес крыши
+    rr(ctx, x + 0.08, y + 0.03, 0.43, 0.58, 0.06, shade(c, 0.16));
+    rr(ctx, x + 0.49, y + 0.03, 0.43, 0.58, 0.06, shade(c, -0.1));
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x + 0.49, y + 0.05, 0.03, 0.54);
+    rr(ctx, x + 0.68, y + 0.08, 0.11, 0.17, 0.02, '#b0684a');
+  }
+  function drawCone(cx, cy) {
+    oval(cx + 0.07, cy + 0.27, 0.3, 0.14, 'rgba(20,30,60,.3)');
+    rr(ctx, cx - 0.3, cy + 0.12, 0.6, 0.18, 0.06, '#d9480f');
+    ctx.beginPath(); ctx.moveTo(cx - 0.2, cy + 0.2); ctx.lineTo(cx - 0.05, cy - 0.36); ctx.lineTo(cx + 0.05, cy - 0.36); ctx.lineTo(cx + 0.2, cy + 0.2); ctx.closePath();
+    ctx.fillStyle = '#ff7a1a'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(cx - 0.11, cy - 0.11, 0.22, 0.1);
   }
 
   function drawTimed(t, now) {
@@ -474,8 +497,38 @@
     }
   }
 
+  var scene = $('scene'), sctx = scene.getContext('2d');
+  function drawScene(now) {
+    var r = scene.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (!r.width || !r.height) return;
+    var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (scene.width !== w || scene.height !== h) { scene.width = w; scene.height = h; }
+    var cols = 7, rows = 5.4, k = Math.min(r.width / cols, r.height / rows), main = ctx;
+    ctx = sctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (r.width - cols * k) / 2, dpr * (r.height - rows * k) / 2);
+    rr(ctx, 0.05, 0.5, 6.9, 4.8, 0.55, '#3d8a3a');                // островок
+    rr(ctx, 0.05, 0.2, 6.9, 4.8, 0.55, '#8ddb63');
+    ctx.save(); ctx.beginPath(); ctx.roundRect(0.05, 0.2, 6.9, 4.8, 0.55); ctx.clip();
+    ctx.fillStyle = '#6c748c'; ctx.fillRect(0, 1.45, 7, 0.95); ctx.fillRect(0, 3.35, 7, 0.95);
+    ctx.setLineDash([0.3, 0.22]); ctx.strokeStyle = '#ffe566'; ctx.lineWidth = 0.055; ctx.beginPath();
+    ctx.moveTo(0, 1.92); ctx.lineTo(7, 1.92); ctx.moveTo(0, 3.82); ctx.lineTo(7, 3.82); ctx.stroke(); ctx.setLineDash([]);
+    [[0.5, 0.3, 0.1], [2.3, 0.3, 0.4], [4.1, 0.3, 0.6], [5.6, 0.3, 0.9]].forEach(function (d) { drawHouse(d[0], d[1], d[2]); });
+    [[1.5, 0.35, 0.8], [3.2, 0.35, 0.3], [0.4, 2.4, 0.2], [2.9, 2.4, 0.9], [5.9, 2.4, 0.4], [1.2, 4.15, 0.6], [4.4, 4.15, 0.1]].forEach(function (d) { drawTree(d[0], d[1], d[2]); });
+    drawHouse(1.6, 2.35, 0.55); drawHouse(4.3, 2.35, 0.3); drawCone(3.5, 4.6);
+    var t = now / 1000, skin = SKINS[save.skin] || SKINS[0];
+    [[1.92, 1, 1.5, 0, 2, 'car'], [1.92, 1, 1.5, 5, 2, 'amb'], [3.82, -1, 1.1, 1, 3, 'car'], [3.82, -1, 1.1, 6, 3, 'mixer']].forEach(function (v, i) {
+      var x = ((t * v[2] + v[3] * 1.15) % 11) - 2;
+      if (v[1] < 0) x = 7 - x;
+      place([x, v[0], v[1] > 0 ? Math.PI / 2 : -Math.PI / 2], { len: v[4], type: v[5], color: (i * 2) % skin.colors.length, turns: null }, now);
+    });
+    ctx.restore();
+    ctx = main;
+  }
+
   function draw(now) {
     requestAnimationFrame(draw);
+    if ($('menu').classList.contains('on')) drawScene(now);
     if (!level || !$('game').classList.contains('on')) return;
     var dpr = window.devicePixelRatio || 1, W = level.cols, H = level.rows;
     var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -485,15 +538,16 @@
     // панель-карта: машины уезжают за её край
     ctx.save();
     ctx.beginPath(); ctx.roundRect(-M, -M, W + M * 2, H + M * 2, 0.5); ctx.clip();
-    ctx.fillStyle = grad(ctx, 0, -M, 0, H + M, [[0, '#63a957'], [1, '#4f9249']]); ctx.fillRect(-M, -M, W + M * 2, H + M * 2);
+    ctx.fillStyle = grad(ctx, 0, -M, 0, H + M, [[0, '#93dd66'], [1, '#6cc24e']]); ctx.fillRect(-M, -M, W + M * 2, H + M * 2);
     // улицы идут сквозь всю карту и дальше, за край
-    ctx.fillStyle = '#4a4f5d';
+    ctx.fillStyle = '#6c748c';
     level.hs.forEach(function (r) { ctx.fillRect(-M, r, W + M * 2, 1); });
     level.vs.forEach(function (c) { ctx.fillRect(c, -M, 1, H + M * 2); });
     // бордюры вдоль кварталов
     level.blocks.forEach(function (bk) {
-      rr(ctx, bk.x + 0.03, bk.y + 0.03, bk.w - 0.06, bk.h - 0.06, 0.26, '#c9cdd8');
-      rr(ctx, bk.x + 0.13, bk.y + 0.13, bk.w - 0.26, bk.h - 0.26, 0.2, '#6bb15d');
+      rr(ctx, bk.x + 0.03, bk.y + 0.09, bk.w - 0.06, bk.h - 0.06, 0.26, '#8e97ad');   // боковина бордюра
+      rr(ctx, bk.x + 0.03, bk.y + 0.01, bk.w - 0.06, bk.h - 0.06, 0.26, '#eef1f8');
+      rr(ctx, bk.x + 0.13, bk.y + 0.11, bk.w - 0.26, bk.h - 0.26, 0.2, '#86d45f');
     });
     level.deco.forEach(function (d) {
       if (d.t === 'tree') drawTree(d.x, d.y, d.v);
@@ -505,7 +559,7 @@
     ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.025; ctx.beginPath();
     level.blocks.forEach(function (bk) { ctx.rect(bk.x - 0.01, bk.y - 0.01, bk.w + 0.02, bk.h + 0.02); });
     ctx.stroke();
-    ctx.setLineDash([0.3, 0.22]); ctx.strokeStyle = '#f1e394'; ctx.lineWidth = 0.055;
+    ctx.setLineDash([0.3, 0.22]); ctx.strokeStyle = '#ffe566'; ctx.lineWidth = 0.055;
     ctx.beginPath();
     level.hs.forEach(function (r) {
       var from = -M;
@@ -533,9 +587,7 @@
     });
     level.cones.forEach(function (cn) {
       if (cn.gone && !(cn.until && now < cn.until)) return;
-      var cx = cn.x + 0.5, cy = cn.y + 0.5;
-      rr(ctx, cx - 0.32, cy - 0.32, 0.64, 0.64, 0.1, '#e8590c');
-      dot(ctx, cx, cy, 0.24, '#fff'); dot(ctx, cx, cy, 0.16, '#ff7a1a'); dot(ctx, cx, cy, 0.07, '#fff');
+      drawCone(cn.x + 0.5, cn.y + 0.5);
     });
     level.cars.forEach(function (c) {
       if (c.gone) return;
@@ -581,8 +633,59 @@
   // ---------- экраны ----------
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
-    if (id === 'menu') toggles();
+    $('nav').style.display = id === 'game' ? 'none' : '';
+    document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === id); });
+    $('settings').classList.remove('on');
     if (id !== 'game') { $('win').classList.remove('on'); clearTimeout(winTimer); }
+    if (id === 'menu') home();
+  }
+
+  function checkWeek() {
+    var now = Date.now();
+    if (!save.league) save.league = G.create(now);
+    var res = G.roll(save.league, now);
+    if (res) {
+      var moved = res.to > res.from ? 'Повышение: теперь лига «' + G.TIERS[res.to].name + '»!'
+        : res.to < res.from ? 'Вы опустились в лигу «' + G.TIERS[res.to].name + '»' : 'Вы остаётесь в лиге «' + G.TIERS[res.to].name + '»';
+      $('newsText').textContent = 'Место: ' + res.place + ' из ' + G.SIZE + ', кубков: ' + res.points + '. ' + moved;
+      $('news').classList.add('on');
+    }
+    store();
+  }
+
+  function timeLeft() {
+    var h = Math.floor(G.msLeft(Date.now()) / 36e5);
+    return h >= 24 ? Math.floor(h / 24) + ' д ' + (h % 24) + ' ч' : h >= 1 ? h + ' ч' : 'меньше часа';
+  }
+
+  function leagueScreen() {
+    checkWeek();
+    var lg = save.league, tier = G.TIERS[lg.tier];
+    $('lgName').textContent = 'Лига «' + tier.name + '»';
+    $('lgTime').textContent = 'До конца недели: ' + timeLeft() + ' · всего кубков: ' + lg.total;
+    $('lgTiers').innerHTML = G.TIERS.map(function (t, i) {
+      return '<span class="' + (i === lg.tier ? 'on' : '') + '"><b style="background:' + t.color + '"></b>' + t.name + '</span>';
+    }).join('');
+    var list = G.standings(lg, G.weekFrac(Date.now()));
+    $('lgList').innerHTML = list.map(function (r, i) {
+      var zone = i < G.UP && lg.tier < G.TIERS.length - 1 ? ' up' : i >= G.SIZE - G.DOWN && lg.tier > 0 ? ' down' : '';
+      return '<div class="row' + zone + (r.me ? ' me' : '') + '"><i>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</i><span>' + r.name + '</span>' + r.points + ' 🏆</div>';
+    }).join('');
+    show('league');
+    var me = $('lgList').querySelector('.me');
+    $('lgList').scrollTop = me.offsetTop - $('lgList').offsetTop - $('lgList').clientHeight / 2;
+  }
+
+  // главная: значки, кнопки и подписи
+  function home() {
+    checkWeek();
+    var lg = save.league, st = streak(), place = G.place(lg, G.weekFrac(Date.now()));
+    $('chipLeague').textContent = '🏆 ' + lg.points;
+    $('chipStreak').textContent = '🔥 ' + st;
+    $('chipDone').textContent = '⭐ ' + Object.keys(save.done).length;
+    $('play').innerHTML = 'ИГРАТЬ<small>Уровень ' + save.level + (save.hard ? ' · сложный' : '') + '</small>';
+    $('daily').innerHTML = 'Испытание дня' + (save.dailyDone === today() ? ' ✓' : '') + '<small>' + (save.dailyDone === today() ? 'пройдено' : '+30 кубков сверху') + '</small>';
+    $('toLeague').innerHTML = G.TIERS[lg.tier].name + ' · ' + place + ' место<small>осталось ' + timeLeft() + '</small>';
   }
 
   var page = 1;
@@ -604,9 +707,9 @@
     var box = $('skins'); box.innerHTML = '';
     SKINS.forEach(function (s, i) {
       var b = document.createElement('button'), cv = document.createElement('canvas'), g = cv.getContext('2d');
-      cv.width = 240; cv.height = 200; cv.style.width = '88px';
+      cv.width = 240; cv.height = 200; cv.style.width = '110px';
       [0, 1].forEach(function (k) {
-        g.save(); g.translate(70 + k * 100, 100); g.scale(90, 90); drawCar(g, 2, s.colors[k], s.deco, true, 0); g.restore();
+        g.save(); g.translate(70 + k * 100, 108); g.scale(90, 90); for (var d = 4; d > 0; d--) rr(g, -0.4, -0.93 + d * 0.025, 0.8, 1.86, 0.27, shade(s.colors[k], -0.5)); drawCar(g, 2, s.colors[k], s.deco, true, 0, [0, -0.1]); g.restore();
       });
       b.appendChild(cv); b.appendChild(document.createTextNode(s.name));
       if (i === save.skin) b.className = 'cur';
@@ -621,16 +724,26 @@
     $('music').textContent = 'Музыка: ' + (save.music ? 'вкл' : 'выкл');
     $('vibro').textContent = 'Вибрация: ' + (save.vibro ? 'вкл' : 'выкл');
     $('hard').textContent = 'Режим: ' + (save.hard ? 'сложный' : 'обычный');
-    var st = streak();
-    $('daily').textContent = 'Испытание дня' + (save.dailyDone === today() ? ' ✓' : '') + (st ? ' · серия ' + st : '');
+    home();
   }
   toggles();
 
   $('play').onclick = function () { load(save.level); };
-  $('toLevels').onclick = function () { levelsScreen(save.level); };
+  document.querySelectorAll('#nav button').forEach(function (b) {
+    b.onclick = function () {
+      var t = b.dataset.tab;
+      if (t === 'levels') levelsScreen(save.level);
+      else if (t === 'garage') garage();
+      else if (t === 'league') leagueScreen();
+      else if (t === 'settings') $('settings').classList.add('on');
+      else show('menu');
+    };
+  });
+  $('toLeague').onclick = leagueScreen;
+  $('closeSettings').onclick = function () { $('settings').classList.remove('on'); };
+  $('newsOk').onclick = function () { $('news').classList.remove('on'); if ($('league').classList.contains('on')) leagueScreen(); };
   $('title').onclick = function () { levelsScreen(level.n); };
-  $('winLevels').onclick = function () { levelsScreen(level.n); };
-  $('toGarage').onclick = garage;
+  $('winMenu').onclick = function () { show('menu'); };
   $('sound').onclick = function () { save.sound = !save.sound; store(); toggles(); };
   $('vibro').onclick = function () { save.vibro = !save.vibro; store(); toggles(); };
   $('music').onclick = function () { save.music = !save.music; store(); toggles(); startMusic(); };
@@ -679,7 +792,9 @@
   // обновление из GitHub (только в Android-приложении)
   if (window.Android) {
     var upd = $('upd'), mode = 'check';
-    var setUpd = function (text, m) { mode = m; upd.style.display = ''; upd.textContent = text; };
+    var banner = $('updBanner');
+    var setUpd = function (text, m) { mode = m; upd.style.display = ''; upd.textContent = text; banner.style.display = m === 'new' ? 'block' : 'none'; banner.textContent = text; };
+    banner.onclick = function () { $('settings').classList.add('on'); upd.onclick(); };
     setUpd('Проверить обновления', 'check');
     upd.className = '';
     upd.onclick = function () {
@@ -695,6 +810,8 @@
 
   // кнопка «Назад» на Android: true — обработано игрой
   window.onBack = function () {
+    var open = ['settings', 'news'].filter(function (id) { return $(id).classList.contains('on'); });
+    if (open.length) { open.forEach(function (id) { $(id).classList.remove('on'); }); return true; }
     if ($('menu').classList.contains('on')) return false;
     show('menu');
     return true;
