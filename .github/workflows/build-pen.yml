@@ -63,11 +63,16 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Which MediaPipe versions ship x86_64
+        continue-on-error: true
         run: |
-          base=https://dl.google.com/android/maven2/com/google/mediapipe/tasks-vision
-          curl -fsSL $base/maven-metadata.xml | grep -oE '<version>[^<]+' | tail -8
-          for v in $(curl -fsSL $base/maven-metadata.xml | grep -oE '<version>[^<]+' | cut -c10- | tail -4); do
-            curl -fsSL $base/$v/tasks-vision-$v.aar -o /tmp/v.aar && echo "== $v" && unzip -l /tmp/v.aar | grep '\.so'
+          set +e
+          base=https://dl.google.com/android/maven2/com/google/mediapipe
+          curl -fsSL $base/tasks-vision/maven-metadata.xml | grep -oE '<version>[^<]+' | cut -c10- | tr '\n' ' '; echo
+          for v in 0.10.14 0.10.21 0.10.26 0.10.29 0.10.32 1.5.0; do
+            for art in tasks-vision tasks-core; do
+              curl -fsSL $base/$art/$v/$art-$v.aar -o /tmp/v.aar || continue
+              echo "== $art $v: $(unzip -l /tmp/v.aar | grep -oE 'jni/[^ ]+\.so' | tr '\n' ' ')"
+            done
           done
       - name: Prepare model and test video
         run: |
