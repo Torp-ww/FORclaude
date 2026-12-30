@@ -2,7 +2,7 @@
 set -x
 cd pen-reader
 adb logcat -c
-gradle connectedDebugAndroidTest --no-daemon
+gradle connectedDebugAndroidTest -PonlyAbi=arm64-v8a --no-daemon
 status=$?
 mkdir -p results
 adb logcat -d > results/logcat.txt

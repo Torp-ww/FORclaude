@@ -112,7 +112,7 @@ final class VideoProcessor {
             rgba.release();
             gray.release();
             return result;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | UnsatisfiedLinkError e) {
             throw new IOException("Ошибка разбора видео: " + e.getMessage(), e);
         } finally {
             if (tracker != null) tracker.release();

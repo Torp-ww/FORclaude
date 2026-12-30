@@ -16,7 +16,8 @@ android {
         abi {
             enable true
             reset()
-            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            // тесты на эмуляторе гоняют ту же ARM-сборку, что и телефон: -PonlyAbi=arm64-v8a
+            include((project.findProperty('onlyAbi') ?: 'arm64-v8a,armeabi-v7a').split(',') as String[])
             universalApk false
         }
     }

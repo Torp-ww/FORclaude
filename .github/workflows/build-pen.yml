@@ -43,6 +43,9 @@ jobs:
           cp pen-reader/app/build/outputs/apk/release/app-arm64-v8a-release.apk chitatel-ruchki.apk
           cp pen-reader/app/build/outputs/apk/release/app-armeabi-v7a-release.apk chitatel-ruchki-32bit.apk
           ls -l *.apk
+          for f in *.apk; do echo "== $f"; unzip -l "$f" | grep -E '\.so|\.task'; done
+          unzip -l chitatel-ruchki.apk | grep -q libmediapipe_tasks_vision_jni.so
+          unzip -l chitatel-ruchki.apk | grep -q libopencv_java4.so
       - uses: actions/upload-artifact@v4
         with:
           name: apk
