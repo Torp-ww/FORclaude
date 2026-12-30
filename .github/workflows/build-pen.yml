@@ -63,6 +63,7 @@ jobs:
         run: |
           mkdir -p pen-reader/app/src/main/assets
           curl -fsSL "$MODEL_URL" -o pen-reader/app/src/main/assets/hand_landmarker.task
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           pip install -q mediapipe==0.10.21 opencv-python-headless==4.10.0.84 'numpy<2'
           mkdir -p pen-reader/app/src/androidTest/assets /tmp/gen
           cd /tmp/gen && python "$GITHUB_WORKSPACE/pen-reader/ci/make_test_video.py" "$GITHUB_WORKSPACE/pen-reader/app/src/androidTest/assets"
