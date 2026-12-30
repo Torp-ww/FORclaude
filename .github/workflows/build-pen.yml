@@ -31,6 +31,7 @@ jobs:
         run: |
           mkdir -p ~/.android
           [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p pen-reader/app/src/main/assets
           curl -fsSL "$MODEL_URL" -o pen-reader/app/src/main/assets/hand_landmarker.task
       - name: Unit tests and APK
         working-directory: pen-reader
@@ -60,6 +61,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Prepare model and test video
         run: |
+          mkdir -p pen-reader/app/src/main/assets
           curl -fsSL "$MODEL_URL" -o pen-reader/app/src/main/assets/hand_landmarker.task
           pip install -q mediapipe==0.10.14 opencv-python-headless 'numpy<2'
           mkdir -p pen-reader/app/src/androidTest/assets /tmp/gen
